@@ -7,11 +7,9 @@ export function glslType(param) {
   return 'float';
 }
 
-// Lines in the node body are numbered from 1 (via #line) so compiler
-// errors point straight into the code shown in the GLSL tab.
-// Custom GLSL nodes declare their own uniforms in the body; only the
-// accumulated `p_<name>_t` phases are added for them.
-export function composeFragment(def, body = def.glsl) {
+// The uniforms a node's body sees: its image inputs, params, integrated phases and
+// trigger counters. Shared by the fragment pass and the particle stages.
+export function uniformDecls(def, body = def.glsl ?? '') {
   const decl = [];
   const declared = (name) => new RegExp(`uniform\\s+float\\s+${name}\\s*;`).test(body);
   if (!def.custom) {
@@ -23,11 +21,20 @@ export function composeFragment(def, body = def.glsl) {
     if (p.type === 'text') continue;
     if (!def.custom) decl.push(`uniform ${glslType(p)} p_${p.name};`);
     if (p.integrate && !(def.custom && declared(`p_${p.name}_t`))) decl.push(`uniform float p_${p.name}_t;`);
+    if (p.trigger) decl.push(`uniform float p_${p.name}_count;`, `uniform float p_${p.name}_since;`);
   }
+  return decl;
+}
+
+// Lines in the node body are numbered from 1 (via #line) so compiler
+// errors point straight into the code shown in the GLSL tab.
+// Custom GLSL nodes declare their own uniforms in the body; only the
+// accumulated `p_<name>_t` phases are added for them.
+export function composeFragment(def, body = def.glsl) {
   return [
     PRELUDE,
     `// ── node: ${def.title} ──`,
-    ...decl,
+    ...uniformDecls(def, body),
     '#line 1',
     body.replace(/\s+$/, ''), // keep leading lines so error line numbers match the editor
     '',

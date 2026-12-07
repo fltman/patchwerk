@@ -203,7 +203,7 @@ export function attachOutputs(server, available) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 << 20 });
   server.on('upgrade', (req, socket, head) => {
     const path = new URL(req.url, 'http://x').pathname;
-    if (path === '/api/live') return undefined;   // live.mjs has that one
+    if (path === '/api/live' || path === '/api/quest') return undefined;   // live.mjs and quest.mjs have those
     if (path !== '/api/out' || !sameOrigin(req)) return socket.destroy();
     wss.handleUpgrade(req, socket, head, (ws) => session(ws, available));
     return undefined;

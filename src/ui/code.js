@@ -2,6 +2,7 @@
 import { forkToCustom } from '../nodes/custom.js';
 import { isImage, CATEGORIES } from '../nodes/index.js';
 import { glslType } from '../engine/compose.js';
+import { particleSource } from '../engine/particles.js';
 
 export class CodePanel {
   constructor(graph, renderer, editor) {
@@ -72,10 +73,16 @@ export class CodePanel {
       if (def.feedback) head.push('//   sampler2D t_prev  — this node, last frame');
       for (const p of def.params ?? []) {
         if (p.type === 'text') continue;
-        head.push(`//   ${glslType(p).padEnd(5)} p_${p.name}${p.integrate ? ` (+ p_${p.name}_t)` : ''}`);
+        head.push(`//   ${glslType(p).padEnd(5)} p_${p.name}${p.integrate ? ` (+ p_${p.name}_t)` : ''}${p.trigger ? ` (+ p_${p.name}_count, p_${p.name}_since)` : ''}`);
       }
-      this.text.value = `${head.join('\n')}\n${def.glsl.trim()}\n`;
-      this.forkBtn.classList.remove('hidden');
+      if (def.particles) {
+        head.push('//   + s_pos / s_vel — the particle state, u_side, u_count, u_init; see CONTRACT.md');
+        this.text.value = `${head.join('\n')}\n${particleSource(def)}`;
+        this.forkBtn.classList.add('hidden'); // a GLSL node is one fragment pass, so it can't hold particles
+      } else {
+        this.text.value = `${head.join('\n')}\n${def.glsl.trim()}\n`;
+        this.forkBtn.classList.remove('hidden');
+      }
     }
     this.updateGutter();
     this.tick();

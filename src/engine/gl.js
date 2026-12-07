@@ -21,8 +21,9 @@ export function createProgram(gl, vsSrc, fsSrc) {
   };
   const vs = compile(gl.VERTEX_SHADER, vsSrc);
   const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
-  if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(fs);
+  for (const s of [vs, fs]) {
+    if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) continue;
+    const log = gl.getShaderInfoLog(s);
     gl.deleteShader(vs); gl.deleteShader(fs);
     return { error: log, errors: parseShaderLog(log) };
   }
@@ -54,7 +55,8 @@ function setTexParams(gl, filter = gl.LINEAR) {
 }
 
 // `mips`: allocate a mip chain — only for nodes that feed a `lod: true` node.
-export function createTarget(gl, w, h, float, mips = false) {
+// `depth`: attach a depth buffer (particle nodes draw depth-tested sprites).
+export function createTarget(gl, w, h, float, mips = false, depth = false) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   const levels = mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1;
@@ -63,16 +65,24 @@ export function createTarget(gl, w, h, float, mips = false) {
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  let rb = null;
+  if (depth) {
+    rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+  }
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  return { tex, fbo, w, h };
+  return { tex, fbo, rb, w, h };
 }
 
 export function deleteTarget(gl, t) {
   if (!t) return;
   gl.deleteTexture(t.tex);
   gl.deleteFramebuffer(t.fbo);
+  if (t.rb) gl.deleteRenderbuffer(t.rb);
 }
 
 export function createDataTexture(gl, w, h, internal, format, type, data = null) {

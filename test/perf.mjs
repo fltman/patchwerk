@@ -28,7 +28,7 @@ try {
         const gl = renderer.gl;
         const px = new Uint8Array(4);
         const visible = editor.visibleNodes();
-        const thumbs = editor.thumbTargets(visible.filter((id) => typeof graph.def(graph.nodes.get(id)).glsl === 'string'));
+        const thumbs = editor.thumbTargets(visible.filter((id) => { const d = graph.def(graph.nodes.get(id)); return typeof d.glsl === 'string' || !!d.particles; }));
         const run = (withThumbs) => {
           const t0 = performance.now();
           for (let k = 0; k < 40; k++) {

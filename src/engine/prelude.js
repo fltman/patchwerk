@@ -2,14 +2,18 @@
 // `vec4 render(vec2 uv)`; compose.js wraps it with this prelude, the node's
 // uniforms and a main() that calls render(v_uv).
 
+// The fragment-stage lines; the particle shaders (engine/particles.js) take the
+// prelude without them, so their vertex and simulation stages share every helper.
+export const FRAGMENT_IO = `in vec2 v_uv;
+out vec4 fragColor;
+`;
+
 export const PRELUDE = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
 
-in vec2 v_uv;
-out vec4 fragColor;
-
+${FRAGMENT_IO}
 uniform float u_time;            // track time, seconds
 uniform float u_dt;              // seconds since last frame
 uniform int   u_frame;           // frame counter
@@ -28,6 +32,12 @@ vec2 centered(vec2 uv) { return (uv - 0.5) * vec2(u_aspect, 1.0); }
 vec2 uncenter(vec2 p)  { return p / vec2(u_aspect, 1.0) + 0.5; }
 mat2 rot2(float a)     { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 vec2 mirrorUV(vec2 uv) { return 1.0 - abs(1.0 - mod(uv, 2.0)); }
+// sphereDir(): for a 2:1 picture worn as 360° video (Quest), the direction this
+// pixel is seen in. y up, -z straight ahead; the left and right edges meet behind you.
+vec3 sphereDir(vec2 uv) {
+  float lon = (uv.x - 0.5) * TAU, lat = (uv.y - 0.5) * PI;
+  return vec3(cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon));
+}
 
 // ── sampling (textures are CLAMP_TO_EDGE) ────────────────────
 vec4 texBorder(sampler2D s, vec2 uv) {

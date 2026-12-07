@@ -41,6 +41,18 @@ Chrome/Edge/Arc recommended.
   127.0.0.1 only). Override the model with `PATCHWERK_MODEL`.
 - **◉ DJ:** let a decision model perform the patch live, on the beat. The assistant
   builds the rig first; see [Live DJ](#live-dj).
+- **Particles:** Swarm, Flow Field, Dissolve, Morph, Galaxy and Bursts simulate up to
+  262,000 particles on the GPU and draw them as glowing sprites, lit beads or flat dots,
+  with trails and a camera (spin, tilt, zoom). Dissolve rebuilds any picture out of
+  particles and blows it away as smoke, shrapnel, a vortex, wind or dust; Morph pulls beads
+  into a sphere, cube, torus, knot, spiral or sheet (put a Sequencer on *Shape*). Bursts
+  and Lightning fire on every hit of whatever you patch into *Fire* / *Strike*.
+- **Groups and plugins:** select some nodes and press <kbd>⌘G</kbd>. They fold into one
+  box whose jacks are the cables that cross it. **▸** opens it; **★** on any slider puts
+  that slider on the folded box; double-click the title to rename it; **⤓** saves it as a
+  plugin, which then sits under *My plugins* in the add menu, ready to drop into any patch.
+  <kbd>⇧⌘G</kbd> takes a group apart. Plugins live in this browser: **Save plugins** downloads
+  them all as one file, **Load plugins** (or *Open*, or dropping the file) adds the ones in a file.
 - **GLSL tab:** read the shader of any node, *Fork* it into a live-editable GLSL
   node, or write your own — `uniform float p_amount; // 0 1 0.5` in the code
   becomes a patchable slider.
@@ -56,9 +68,12 @@ Chrome/Edge/Arc recommended.
   *Patchwerk* in Resolume, MadMapper, TouchDesigner, OBS, VDMX and the like. NDI
   also reaches other machines on the network. It runs at the chosen resolution, up
   to 60 fps. See [Syphon, Spout and NDI](#syphon-spout-and-ndi).
+- **Wear it:** tick **Quest** and open the address it shows in the browser of a Meta Quest
+  (or another WebXR headset) on the same network. The picture goes around you as 360° video,
+  with the sound if you want it. See [Meta Quest](#meta-quest-360-video).
 
 <kbd>Space</kbd> play · <kbd>⌫</kbd> delete · <kbd>⌘D</kbd> duplicate ·
-<kbd>⌘Z</kbd>/<kbd>⇧⌘Z</kbd> undo/redo · <kbd>F</kbd> frame all · scroll pans,
+<kbd>⌘Z</kbd>/<kbd>⇧⌘Z</kbd> undo/redo · <kbd>⌘G</kbd>/<kbd>⇧⌘G</kbd> group/ungroup · <kbd>F</kbd> frame all · scroll pans,
 pinch / ⌘-scroll zooms.
 
 ## The rack
@@ -67,8 +82,9 @@ pinch / ⌘-scroll zooms.
 |---|---|
 | **Audio** | Track (14 outputs: level, five bands, kick, snare, hat, beat, downbeat, beat/bar phase, energy) · Band (any frequency range) · Clock (1/16 … 4-bar ramps) |
 | **Control** | Number · LFO (free or beat-synced) · Wander · Sequencer · Random (S&H) · Envelope · Smooth · Math · Map Range · Gate |
-| **Generators** | Solid · Noise · Gradient · Plasma · Voronoi · Stripes · Checker · Truchet · Polygon · Rings · Tunnel · Metaballs · 3D Shape · Lasers · Starfield · Sparks · Sun · Grid Floor · Scanner · Spectrum · Scope · Spectrogram · Ridges · Julia · Text |
-| **Effects** | Transform · Feedback · Flow · Datamosh · Kaleidoscope · Mirror · Tile · Polar · Wave Warp · Swirl · Lens · Displace · Blur · Bloom · Zoom Blur · RGB Split · Color Adjust · Gradient Map · Posterize · Invert · Threshold · Pixelate · Halftone · Edges · Glitch · CRT · VHS · Grain · Vignette · Strobe |
+| **Generators** | Solid · Noise · Gradient · Plasma · Voronoi · Stripes · Checker · Truchet · Polygon · Rings · Tunnel · Metaballs · 3D Shape · Lasers · Starfield · Sparks · Sun · Grid Floor · Scanner · Spectrum · Scope · Spectrogram · Ridges · Julia · Aurora · Lightning · Text |
+| **Particles** | Swarm · Flow Field · Dissolve · Morph · Galaxy · Bursts |
+| **Effects** | Transform · Feedback · Flow · Datamosh · Kaleidoscope · Mirror · Tile · Polar · Wave Warp · Swirl · Lens · Displace · Blur · Bloom · Zoom Blur · RGB Split · Color Adjust · Gradient Map · Posterize · Invert · Threshold · Pixelate · Halftone · Edges · Glitch · CRT · VHS · Grain · Vignette · Strobe · Slices · Pixel Sort |
 | **Mix** | Blend · Crossfade · Mask · Key · Switch · Merge · Video Wall |
 | **Code** | GLSL (your own shader) |
 
@@ -78,11 +94,17 @@ pinch / ⌘-scroll zooms.
   answers "what is the music doing at time t" (`features.js`), the transport and
   the demo track. Everything is a function of track time, so scrubbing is exact.
   `live.js` is the same reader fed live from Soundwerk, through `server/live.mjs`.
-- `src/graph/` — the patch model (topological order, no cycles, snapshot undo),
-  the DOM/SVG editor, the add-node menu.
+- `src/graph/` — the patch model (topological order, no cycles, snapshot undo,
+  groups), the DOM/SVG editor, groups in the editor (`groups.js`), the add-node menu.
+  Groups are only a way of showing nodes, so the engine never sees them; `src/ui/plugins.js`
+  keeps the saved ones.
 - `src/engine/` — one fullscreen fragment pass per image node into its own
   float framebuffer; control nodes run in JS first. Feedback nodes ping-pong.
+  `particles.js` runs particle nodes: a simulation pass over a float texture of
+  particles, then one point sprite per particle.
   `tap.js` reads the output back for Syphon / Spout / NDI (`server/outputs.mjs`).
+- `src/quest/` is the headset's page, served by `server/quest.mjs`; `src/ui/quest.js`
+  sends it the picture over WebRTC.
 - `src/dj/` is the live DJ: `rig.js` checks a rig, `choose.js` turns it into
   questions and answers into moves, `dj.js` runs the loop on the beat grid.
 - `src/nodes/` — the node library. **`src/nodes/CONTRACT.md` is the contract**
@@ -137,7 +159,7 @@ patch, and a set adds one undo step when you press Stop.
 Measured on an M-series Mac with the 12-module example rig at 1280 × 720: 60 fps,
 every move within 0.05 beats of the downbeat, and answers in about 0.45 s, which
 leaves plenty of room in a bar. A set costs about a cent an hour on
-`inception/mercury-decide`, and building a rig about 8 cents. Set
+`~typesafe/jev-latest` (Jev), and building a rig about 8 cents. Set
 `PATCHWERK_DJ_MODEL` to try another [decision model](https://openrouter.ai/docs/guides/community/jev);
 keep a choice to 26 moves or fewer, because some models refuse more.
 
@@ -169,15 +191,59 @@ end. It reads Syphon through Syphon's own OpenGL client (`test/syphon-probe.m`)
 and NDI through an NDI receiver.
 
 Notes:
-- The stream stops when the tab is hidden, as rendering does. Keep the window
-  visible on a screen. Chrome may also pause rendering in a window that is fully
-  covered by others; start it with `--disable-backgrounding-occluded-windows` if
-  that bites.
+- While an output is on, Patchwerk keeps drawing when its tab is hidden or its window is
+  covered: Chrome stops animation frames there, so a worker's clock takes over.
 - **Spout has not been run yet:** there was no Windows machine to test on. The
   DLL calls were checked against the DLL's own code (see `vendor/spout/README.md`).
   It needs the Microsoft Visual C++ Redistributable (x64). If it fails, the server
   prints why and the switch turns itself off.
 - NDI® is a registered trademark of Vizrt NDI AB — [ndi.video](https://ndi.video).
+
+## Meta Quest (360° video)
+
+1. Tick **Quest** under the preview. Patchwerk shows an address like
+   `https://192.168.1.23:8271/k7f2`.
+2. In the headset, open the Browser and type it in. The first time it warns that the
+   connection is not private: choose *Advanced → Proceed*. WebXR only runs over https,
+   so Patchwerk made its own certificate, and the headset remembers it.
+3. The picture appears in a window you can drag to look around in. Press **Enter VR**.
+   Inside, press the trigger to bring whatever you are looking at to the front.
+
+Choose the view in Patchwerk, under the address. The headset follows.
+
+| View | |
+|---|---|
+| **Auto** | 360° for a 2:1 picture, 360° mirrored for anything else |
+| **360°** | the whole picture once around you, equirectangular. Pick *2048 × 1024 · 360°* or *3840 × 1920 · 360°* |
+| **360° mirrored** | the picture ahead and its mirror image behind, so there is no seam whatever the patch |
+| **180° dome** | the picture over the half of the world in front of you |
+| **Screen** | a big curved screen ahead, in the picture's own shape |
+
+The patches are drawn flat, so in 360° their left and right edges meet behind you and
+the top and bottom pinch at the poles. *360° mirrored* hides the seam. A GLSL node made
+for the sphere can call `sphereDir(uv)`, which gives the direction each pixel is seen in.
+
+How it works: the page sends the output canvas and the track over WebRTC straight to the
+headset, as H.264, which a Mac and a Quest both encode and decode in hardware. The server
+only introduces the two. While Quest is on, a second server listens on the network
+(port 8271, or `PATCHWERK_QUEST_PORT`). It is https only and serves nothing but the
+viewer, behind the code. Patchwerk itself stays on 127.0.0.1. The certificate and the
+code are kept in `~/.patchwerk` (`PATCHWERK_QUEST_DIR`), so the address stays the same.
+Up to four headsets can watch at once.
+
+Notes:
+- The stream fits itself to the Wi-Fi: it keeps 60 fps and lowers the resolution until
+  it has found the bandwidth, then climbs back to full size. Measured on an M-series Mac,
+  sending to a tab on the same machine through its network address with the *Acid tunnel*
+  patch: 2048 × 1024 at 60 fps within seconds, and 3840 × 1920 at 60 fps and 44 Mbit/s
+  after about 40 s. A Quest wants 5 GHz Wi-Fi, and Wi-Fi 6 for 4K, close to the router.
+- The headset's sound is off until you press **Sound on**, because Patchwerk's own speakers
+  may be in the same room. It remembers your choice.
+- The picture keeps moving when the Patchwerk tab is hidden, for instance when you open the
+  headset page as another tab next to it to try it on the Mac.
+- **Not yet tried in a real headset.** `npm run quest` runs it end to end in Chrome with a
+  stand-in for WebXR (two eyes, a turning head, the trigger). If the headset's browser
+  offers no *Enter VR*, make sure the address starts with `https://`.
 
 ## Tests
 
@@ -191,6 +257,7 @@ npm run perf            # frame cost per example on the real GPU
 npm run outputs         # Syphon + NDI end to end on the real GPU (macOS, Google Chrome)
 npm run dj              # the live DJ on the real GPU, with forced lateness and failures
 npm run live        # Soundwerk and Patchwerk together in real Chrome, muted
+npm run quest           # the Quest output end to end in real Chrome: stream, projections, a stand-in for VR
 npm run dj-live         # the real decision model plays the example rig (a fraction of a cent)
 npm run dj-build        # the assistant builds a rig, the DJ plays it (about 8 cents)
 npm run ai-live         # the assistant against the real model (spends a few cents)

@@ -4,10 +4,12 @@ import { composeFragment } from './compose.js';
 import { VERTEX } from './prelude.js';
 import { createContext, createProgram, createTarget, deleteTarget, createDataTexture, createQuad, hexToRgb } from './gl.js';
 import { CELL_MEAN, FrameTap } from './tap.js';
+import { Particles, SIDES } from './particles.js';
 import { isImage, isFloatParam, isPatchable } from '../nodes/index.js';
 
 export const DEFAULT_DEPTH = 0.5;
 const READ_MS = 20; // a little faster than DMX can send
+const PREVIEW_BUDGET = 4; // previews (off the Output's path) drawn per frame; more take turns
 
 const BLIT = `#version 300 es
 precision highp float;
@@ -25,6 +27,7 @@ export class Renderer {
     this.floatOk = floatOk;
     this.quad = createQuad(gl);
     this.blit = createProgram(gl, VERTEX, BLIT);
+    this.particles = new Particles(gl, this.quad);
     this.programs = new Map();
     this.nodeState = new Map();
     this.cpuState = new Map();
@@ -71,7 +74,7 @@ export class Renderer {
   reconcile() {
     const g = this.graph;
     for (const [id, st] of this.nodeState) {
-      if (!g.nodes.has(id)) { this.freeTargets(st); st.tap?.dispose(); this.nodeState.delete(id); }
+      if (!g.nodes.has(id)) { this.freeTargets(st); this.particles.free(st); st.tap?.dispose(); this.nodeState.delete(id); }
     }
     for (const map of [this.cpuState, this.values, this.effective, this.errors]) {
       for (const id of [...map.keys()]) if (!g.nodes.has(id)) map.delete(id);
@@ -86,7 +89,7 @@ export class Renderer {
     for (const [id, st] of this.nodeState) {
       if (st.targets && st.mips !== this.mipSources.has(id)) this.freeTargets(st);
       const def = g.def(g.nodes.get(id));
-      if (st.targets && !!def?.feedback !== st.targets.length > 1) this.freeTargets(st);
+      if (st.targets && !!(def?.feedback || def?.particles) !== st.targets.length > 1) this.freeTargets(st);
     }
     this.dirty = false;
   }
@@ -110,8 +113,31 @@ export class Renderer {
 
   stateFor(id) {
     let st = this.nodeState.get(id);
-    if (!st) { st = { targets: null, ping: 0, phases: {} }; this.nodeState.set(id, st); }
+    if (!st) { st = { targets: null, ping: 0, phases: {}, triggers: {} }; this.nodeState.set(id, st); }
     return st;
+  }
+
+  // The nodes `roots` need drawn: walks up the cables, but into a node's image
+  // inputs only those its `routes` names for the current params.
+  live(roots) {
+    const g = this.graph;
+    const seen = new Set();
+    const stack = [...roots];
+    while (stack.length) {
+      const id = stack.pop();
+      if (seen.has(id)) continue;
+      const node = g.nodes.get(id);
+      if (!node) continue;
+      seen.add(id);
+      const def = g.def(node);
+      let skip = null;
+      if (def?.routes) {
+        const used = new Set(def.routes(this.resolveParams(node, def)));
+        skip = new Set((def.inputs ?? []).map((i) => i.name).filter((n) => !used.has(n)));
+      }
+      for (const l of g.linksOf(id)) if (l.to === id && !skip?.has(l.toPort)) stack.push(l.from);
+    }
+    return seen;
   }
 
   outputTex(id) {
@@ -209,6 +235,7 @@ export class Renderer {
    *      reader, mono, sampleRate, visible: Set<nodeId>, thumbs: [{id, canvas}] | null }
    */
   frame(f) {
+    const frame = f;
     if (this.dirty) this.reconcile();
     const g = this.graph;
     const gl = this.gl;
@@ -234,92 +261,84 @@ export class Renderer {
       this.values.set(id, out);
     }
 
-    // ── image nodes: only what reaches the Output or is on screen ──
+    // ── image nodes: what reaches the Output, plus a few previews per frame ──
     const outNode = g.outputNode();
-    const want = new Set(f.visible ?? []);
-    if (outNode) want.add(outNode.id);
-    for (const n of g.nodes.values()) if (g.def(n)?.cells) want.add(n.id); // lights watch their picture, cable or no cable
-    const live = g.upstream(want);
+    const must = [];
+    if (outNode) must.push(outNode.id);
+    for (const n of g.nodes.values()) if (g.def(n)?.cells) must.push(n.id); // lights watch their picture, cable or no cable
+    const live = this.live(must);
+    const previews = [...(f.visible ?? [])].filter((id) => !live.has(id) && g.nodes.has(id) && isImage(g.def(g.nodes.get(id))));
+    if (previews.length) {
+      // take turns: the least recently drawn first
+      const last = (id) => this.nodeState.get(id)?.drawn ?? -1;
+      previews.sort((a, b) => last(a) - last(b));
+      for (const id of this.live(previews.slice(0, PREVIEW_BUDGET))) live.add(id);
+    }
 
     gl.bindVertexArray(this.quad);
     gl.disable(gl.BLEND);
     for (const id of order) {
-      if (!live.has(id)) continue;
       const node = g.nodes.get(id);
       const def = g.def(node);
       if (!isImage(def)) continue;
+      if (!live.has(id)) {
+        // not drawn this frame: remember the time it missed, so it catches up when it is
+        const st = this.nodeState.get(id);
+        if (st) { st.owedDt = (st.owedDt ?? 0) + f.dt; st.owedWall = (st.owedWall ?? 0) + f.wallDt; }
+        continue;
+      }
       const p = this.resolveParams(node, def);
-      const prog = this.programFor(node, def);
+      const parts = !!def.particles;
+      const prog = parts ? this.particles.program(def) : this.programFor(node, def);
       if (prog.error) { this.errors.set(id, prog.errors); continue; }
-      this.errors.delete(id);
       const st = this.stateFor(id);
+      if (parts && !(this.floatOk && this.particles.ensure(st, SIDES[p.density | 0] ?? 256))) {
+        this.errors.set(id, [{ line: 0, message: 'particles need float render targets, which this GPU/browser lacks' }]);
+        continue;
+      }
+      this.errors.delete(id);
+      st.drawn = this.frameCount;
+      if (st.owedDt || st.owedWall) {
+        f = { ...f, dt: f.dt + (st.owedDt ?? 0), wallDt: Math.min(1, f.wallDt + (st.owedWall ?? 0)) };
+        st.owedDt = st.owedWall = 0;
+      } else f = frame;
+      const twin = def.feedback || parts; // two pictures: last frame and this one
       if (!st.targets) {
         const mips = this.mipSources.has(id);
-        const make = () => createTarget(gl, this.w, this.h, this.floatOk, mips);
-        st.targets = def.feedback ? [make(), make()] : [make()];
+        const make = () => createTarget(gl, this.w, this.h, this.floatOk, mips, parts);
+        st.targets = twin ? [make(), make()] : [make()];
         st.mips = mips;
         st.ping = 0;
       }
-      for (const q of def.params ?? []) if (q.integrate) st.phases[q.name] = (st.phases[q.name] ?? 0) + p[q.name] * f.dt;
-
-      const dst = def.feedback ? st.targets[st.ping ^ 1] : st.targets[0];
-      gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
-      gl.viewport(0, 0, this.w, this.h);
-      gl.useProgram(prog.program);
-      const U = prog.uniforms;
-      const loc = (n) => U.get(n);
-      let l;
-      if ((l = loc('u_time'))) gl.uniform1f(l, f.time);
-      if ((l = loc('u_dt'))) gl.uniform1f(l, f.wallDt);
-      if ((l = loc('u_frame'))) gl.uniform1i(l, this.frameCount);
-      if ((l = loc('u_res'))) gl.uniform2f(l, this.w, this.h);
-      if ((l = loc('u_aspect'))) gl.uniform1f(l, this.w / this.h);
-
-      let unit = 0;
-      const bind = (name, tex) => {
-        const u = loc(name);
-        if (!u) return;
-        gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.uniform1i(u, unit++);
-      };
-      bind('u_spectrum', this.specTex);
-      bind('u_spectrogram', this.sgTex);
-      bind('u_wave', this.waveTex);
-      const mipped = [];
-      for (const input of def.inputs ?? []) {
-        const lk = this.link(id, input.name);
-        const tex = lk ? this.outputTex(lk.from) : this.black;
-        if (def.lod && tex !== this.black && this.mipSources.has(lk.from)) {
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-          mipped.push(tex);
-        }
-        bind(`t_${input.name}`, tex);
-      }
-      if (def.feedback) bind('t_prev', st.targets[st.ping].tex);
-      for (const s of def.samplers ?? []) bind(`t_${s}`, this.canvasTex(def, st, p));
-
       for (const q of def.params ?? []) {
-        if (q.type === 'text') continue;
-        const u = loc(`p_${q.name}`);
-        if (u) {
-          if (q.type === 'select') gl.uniform1i(u, p[q.name] | 0);
-          else if (q.type === 'color') gl.uniform3fv(u, hexToRgb(p[q.name]));
-          else gl.uniform1f(u, p[q.name]);
-        }
-        if (q.integrate && (l = loc(`p_${q.name}_t`))) gl.uniform1f(l, st.phases[q.name]);
+        if (q.integrate) st.phases[q.name] = (st.phases[q.name] ?? 0) + p[q.name] * f.dt;
+        if (q.trigger) this.trigger(st, q.name, p[q.name], f.wallDt);
       }
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const dst = twin ? st.targets[st.ping ^ 1] : st.targets[0];
+      const mipped = [];
+      const uniforms = (pr, unit) => this.setUniforms(pr, id, def, p, st, f, unit, mipped);
+
+      if (parts) {
+        this.particles.step(st, prog, uniforms);
+        const keep = p.trail > 0 ? Math.pow(p.trail, f.wallDt * 60) : 0;
+        this.particles.draw(st, prog, dst, st.targets[st.ping], keep, p.style | 0, uniforms);
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+        gl.viewport(0, 0, this.w, this.h);
+        gl.useProgram(prog.program);
+        const unit = uniforms(prog, 0);
+        if (def.feedback) this.bindTex(prog, 't_prev', st.targets[st.ping].tex, unit);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
       if (def.cells) this.readCells(id, st, dst.tex, def.cells(p));
-      if (def.feedback) st.ping ^= 1;
+      if (twin) st.ping ^= 1;
       for (const tex of mipped) {
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       }
     }
 
+    f = frame;
     if (f.thumbs?.length) this.drawThumbnails(f.thumbs);
 
     // ── output ──
@@ -331,6 +350,69 @@ export class Renderer {
     this.meter?.frame(outTex); // what the live DJ sees
     this.frameCount++;
     if (this.snapWaiters.length) this.takeSnapshots();
+  }
+
+  // A trigger param counts its rising edges through 0.4 (re-armed below 0.2):
+  // p_<name>_count hits so far, p_<name>_since seconds since the last one.
+  trigger(st, name, v, dt) {
+    const t = (st.triggers[name] ??= { count: 0, since: 1000, armed: true });
+    t.since += dt;
+    if (t.armed && v > 0.4) { t.count++; t.since = 0; t.armed = false; }
+    else if (v < 0.2) t.armed = true;
+  }
+
+  bindTex(prog, name, tex, unit) {
+    const gl = this.gl;
+    const u = prog.uniforms.get(name);
+    if (!u) return unit;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(u, unit);
+    return unit + 1;
+  }
+
+  // Globals, audio textures, image inputs and params of one image node, from texture unit `unit` on.
+  // Inputs feeding a `lod` node get their mips built once a frame (listed in `mipped`).
+  setUniforms(prog, id, def, p, st, f, unit, mipped) {
+    const gl = this.gl;
+    const U = prog.uniforms;
+    let l;
+    if ((l = U.get('u_time'))) gl.uniform1f(l, f.time);
+    if ((l = U.get('u_dt'))) gl.uniform1f(l, f.wallDt);
+    if ((l = U.get('u_frame'))) gl.uniform1i(l, this.frameCount);
+    if ((l = U.get('u_res'))) gl.uniform2f(l, this.w, this.h);
+    if ((l = U.get('u_aspect'))) gl.uniform1f(l, this.w / this.h);
+    unit = this.bindTex(prog, 'u_spectrum', this.specTex, unit);
+    unit = this.bindTex(prog, 'u_spectrogram', this.sgTex, unit);
+    unit = this.bindTex(prog, 'u_wave', this.waveTex, unit);
+    for (const input of def.inputs ?? []) {
+      const lk = this.link(id, input.name);
+      const tex = lk ? this.outputTex(lk.from) : this.black;
+      if (def.lod && tex !== this.black && this.mipSources.has(lk.from) && !mipped.includes(tex)) {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        mipped.push(tex);
+      }
+      unit = this.bindTex(prog, `t_${input.name}`, tex, unit);
+    }
+    for (const s of def.samplers ?? []) unit = this.bindTex(prog, `t_${s}`, this.canvasTex(def, st, p), unit);
+    for (const q of def.params ?? []) {
+      if (q.type === 'text') continue;
+      const u = U.get(`p_${q.name}`);
+      if (u) {
+        if (q.type === 'select') gl.uniform1i(u, p[q.name] | 0);
+        else if (q.type === 'color') gl.uniform3fv(u, hexToRgb(p[q.name]));
+        else gl.uniform1f(u, p[q.name]);
+      }
+      if (q.integrate && (l = U.get(`p_${q.name}_t`))) gl.uniform1f(l, st.phases[q.name]);
+      if (q.trigger) {
+        const t = st.triggers[q.name];
+        if ((l = U.get(`p_${q.name}_count`))) gl.uniform1f(l, t?.count ?? 0);
+        if ((l = U.get(`p_${q.name}_since`))) gl.uniform1f(l, t?.since ?? 1000);
+      }
+    }
+    return unit;
   }
 
   // A JPEG of the output, taken right after a frame (the drawing buffer is only valid then).

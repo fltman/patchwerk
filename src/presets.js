@@ -8,6 +8,230 @@ const patch = (nodes, links) => ({
 });
 const C = (i) => 40 + i * 280; // column x
 
+// A node that sits in a group (see Graph: groups are only how nodes are shown).
+const G = (group, ...args) => ({ ...N(...args), group });
+
+// ── The grand showreel ──────────────────────────────────────────────────────
+// Sixteen scenes of four bars, each a small composition folded into a group with
+// its best knobs pinned to the box. Within a scene, node indexes refer to the
+// scene's own nodes; 'T' is the Track and 'P' the scene's progress (a ramp 0→1
+// over its four bars). The scene's last node is its picture.
+const SHOWREEL = [
+  {
+    title: 'Metamorph',
+    nodes: [
+      ['sequencer', { clock: 3, steps: 4, s1: 0.05, s2: 0.38, s3: 0.55, s4: 0.22 }],
+      ['wander', { speed: 0.15 }],
+      ['gradient', { mode: 1, colorA: '#3a0814', colorB: '#000000' }],
+      ['morph', { style: 1, snap: 6, ripple: 0.2, wobble: 0.15, spin: 0.15, tilt: 0.35 }, { ripple: 0.6, scatter: 0.12, wobble: 0.4, twist: 0.25 }],
+      ['blend', { mode: 0 }],
+      ['rgb-split', { amount: 0.002 }, { amount: 0.12 }],
+    ],
+    links: [[0, 'out', 3, 'shape'], ['T', 'bass', 3, 'ripple'], ['T', 'kick', 3, 'scatter'], ['T', 'hat', 3, 'wobble'], [1, 'out', 3, 'twist'],
+      [2, 'out', 4, 'base'], [3, 'out', 4, 'top'], [4, 'out', 5, 'src'], ['T', 'kick', 5, 'amount']],
+    pins: [[3, 'radius'], [3, 'style'], [3, 'colorA']],
+  },
+  {
+    title: 'Neon tunnel',
+    nodes: [
+      ['tunnel', { texture: 0, shape: 2, speed: 1, twist: 0.6, glow: 0.5, colorA: '#00e5ff', colorB: '#ff2bd6' }, { speed: 0.15, glow: 0.5 }],
+      ['wander', { speed: 0.2 }],
+      ['swirl', { twist: 0, radius: 0.8 }, { twist: 0.08 }],
+      ['zoom-blur', { strength: 0.08 }, { strength: 0.5 }],
+    ],
+    links: [['T', 'energy', 0, 'speed'], ['T', 'bass', 0, 'glow'], [1, 'out', 2, 'twist'], [0, 'out', 2, 'src'], [2, 'out', 3, 'src'], ['T', 'kick', 3, 'strength']],
+    pins: [[0, 'shape'], [0, 'texture'], [0, 'colorA']],
+  },
+  {
+    title: 'Blown-apart word',
+    nodes: [
+      ['starfield', { speed: 0.15, density: 0.5, streak: 0 }],
+      ['text', { text: 'PATCHWERK', size: 1.2, color: '#ffd166', glow: 0.3 }],
+      ['envelope', { attack: 0.02, decay: 1.4, curve: 2 }, { trigger: 1 }],
+      ['random', {}, { trigger: 1 }],
+      ['dissolve', { mode: 1, order: 2, force: 1.2, snap: 6, style: 1, relief: 0.4 }, { scatter: 1 }],
+      ['blend', { mode: 1 }],
+    ],
+    links: [['T', 'downbeat', 2, 'trigger'], ['T', 'downbeat', 3, 'trigger'], [1, 'out', 4, 'src'], [2, 'out', 4, 'scatter'], [3, 'out', 4, 'mode'],
+      [0, 'out', 5, 'base'], [4, 'out', 5, 'top']],
+    pins: [[1, 'text'], [4, 'order'], [1, 'color']],
+  },
+  {
+    title: 'Crystal mandala',
+    nodes: [
+      ['voronoi', { mode: 1, scale: 5, speed: 0.3, width: 0.03, glow: 0.6 }, { width: 0.15 }],
+      ['kaleidoscope', { segments: 8, spin: 0.1 }, { zoom: 0.08 }],
+      ['gradient-map', { preset: 4, cycle: 0.15 }],
+    ],
+    links: [['T', 'bass', 0, 'width'], [0, 'out', 1, 'src'], ['T', 'bass', 1, 'zoom'], [1, 'out', 2, 'src']],
+    pins: [[1, 'segments'], [0, 'mode'], [2, 'preset']],
+  },
+  {
+    title: 'Galaxy',
+    nodes: [
+      ['wander', { speed: 0.1 }],
+      ['galaxy', { arms: 4, twist: 2, tilt: 0.8, zoom: 1.5, bright: 1.6, core: 0.6 }, { pulse: 0.6, tilt: 0.12, zoom: 0.15 }],
+      ['rgb-split', { mode: 1, amount: 0.002 }, { amount: 0.1 }],
+    ],
+    links: [[0, 'out', 1, 'tilt'], ['T', 'bass', 1, 'pulse'], ['P', 'out', 1, 'zoom'], [1, 'out', 2, 'src'], ['T', 'kick', 2, 'amount']],
+    pins: [[1, 'arms'], [1, 'colorA'], [1, 'style']],
+  },
+  {
+    title: 'Circle of sound',
+    nodes: [
+      ['ridges', { lines: 30, height: 0.3, color: '#7df9ff' }],
+      ['spectrum-bars', { mode: 2, bars: 96, radius: 0.22, gain: 1.4, colorA: '#ff2bd6', colorB: '#ffd166' }],
+      ['scope', { mode: 2, radius: 0.2, color: '#ffffff', glow: 0.7 }],
+      ['merge', { gainA: 0.5, mode: 0 }],
+      ['crt', { curve: 0.25, scan: 0.4 }],
+    ],
+    links: [[0, 'out', 3, 'a'], [1, 'out', 3, 'b'], [2, 'out', 3, 'c'], [3, 'out', 4, 'src']],
+    pins: [[1, 'bars'], [0, 'lines'], [4, 'curve']],
+  },
+  {
+    title: 'Lightning storm',
+    nodes: [
+      ['aurora', { glow: 1 }, { glow: 0.3 }],
+      ['lightning', { rate: 0, bolts: 3, hold: 0.3 }],
+      ['merge', { mode: 0 }],
+      ['strobe', { mode: 3, amount: 0 }, { amount: 0.35 }],
+    ],
+    links: [['T', 'energy', 0, 'glow'], ['T', 'kick', 1, 'strike'], [0, 'out', 2, 'a'], [1, 'out', 2, 'b'], [2, 'out', 3, 'src'], ['T', 'kick', 3, 'amount']],
+    pins: [[1, 'bolts'], [1, 'jag'], [0, 'colorA']],
+  },
+  {
+    title: 'Iridescent glitch',
+    nodes: [
+      ['shape-3d', { shape: 2, size: 0.7, irid: 0.9 }, { displace: 0.6, size: 0.15 }],
+      ['glitch', { amount: 0, rate: 8 }, { amount: 0.6 }],
+      ['vhs', { amount: 0.5 }],
+    ],
+    links: [['T', 'bass', 0, 'displace'], ['T', 'kick', 0, 'size'], [0, 'out', 1, 'src'], ['T', 'snare', 1, 'amount'], [1, 'out', 2, 'src']],
+    pins: [[0, 'shape'], [0, 'color'], [2, 'amount']],
+  },
+  {
+    title: 'Swarm mandala',
+    nodes: [
+      ['swarm', { attractors: 4, pull: 1.4, swirl: 0.8, bright: 1.1, trail: 0.8, colorA: '#00e5ff', colorB: '#ff2bd6' }, { pull: 0.25, swirl: 0.3 }],
+      ['kaleidoscope', { segments: 6, spin: 0.05, amount: 0 }, { amount: 1 }],
+    ],
+    links: [['T', 'bass', 0, 'pull'], ['T', 'hat', 0, 'swirl'], [0, 'out', 1, 'src'], ['P', 'out', 1, 'amount']],
+    pins: [[0, 'attractors'], [0, 'colorA'], [1, 'segments']],
+  },
+  {
+    title: 'Moshed maze',
+    nodes: [
+      ['truchet', { mode: 2, scale: 10, glow: 0.5, flow: 1.5 }, { flow: 0.15 }],
+      ['datamosh', { amount: 0.2, motion: 0.4 }, { amount: 0.6 }],
+      ['posterize', { levels: 5, mode: 2 }],
+    ],
+    links: [['T', 'energy', 0, 'flow'], [0, 'out', 1, 'src'], ['T', 'kick', 1, 'amount'], [1, 'out', 2, 'src']],
+    pins: [[0, 'mode'], [0, 'colorA'], [1, 'blocks']],
+  },
+  {
+    title: 'Smoke ring',
+    nodes: [
+      ['flow-field', { emitter: 1, spread: 0.6, bright: 1.2, colorA: '#00e5ff', colorB: '#ff2bd6' }, { flow: 0.3, evolve: 0.3 }],
+      ['feedback', { decay: 0.82, zoom: 1.01, rotate: 0.004, hue: 0.01, mode: 0 }],
+    ],
+    links: [['T', 'energy', 0, 'flow'], ['T', 'mid', 0, 'evolve'], [0, 'out', 1, 'src']],
+    pins: [[0, 'emitter'], [0, 'scale'], [1, 'decay']],
+  },
+  {
+    title: 'Pop-art lava',
+    nodes: [
+      ['metaballs', { count: 8, size: 0.1, goo: 0.7, colorA: '#ff4f7b', colorB: '#ffd166' }, { size: 0.3 }],
+      ['halftone', { mode: 1, size: 12 }, { size: 0.15 }],
+    ],
+    links: [['T', 'bass', 0, 'size'], [0, 'out', 1, 'src'], ['T', 'kick', 1, 'size']],
+    pins: [[0, 'count'], [1, 'mode'], [0, 'colorA']],
+  },
+  {
+    title: 'Fireworks over the grid',
+    nodes: [
+      ['grid-floor', { horizon: 0.35, speed: 0.6, glow: 0.4 }],
+      ['sun', { size: 0.14, y: 0.3, glow: 0.4 }],
+      ['bursts', { petals: 6, auto: 0.3, power: 1.1, bright: 1.5, size: 1.3 }],
+      ['merge', { gainA: 0.6, gainB: 0.6, mode: 0 }],
+    ],
+    links: [['T', 'kick', 2, 'hit'], [0, 'out', 3, 'a'], [1, 'out', 3, 'b'], [2, 'out', 3, 'c']],
+    pins: [[2, 'petals'], [2, 'gravity'], [2, 'colorA']],
+  },
+  {
+    title: 'Laser show',
+    nodes: [
+      ['lasers', { mode: 1, count: 16, sweep: 1 }, { glow: 0.5 }],
+      ['sparks', { mode: 1, amount: 0.4 }, { amount: 0.5 }],
+      ['merge', { mode: 0 }],
+      ['mirror', { mode: 0 }],
+    ],
+    links: [['T', 'kick', 0, 'glow'], ['T', 'hat', 1, 'amount'], [0, 'out', 2, 'a'], [1, 'out', 2, 'b'], [2, 'out', 3, 'src']],
+    pins: [[0, 'mode'], [0, 'count'], [0, 'colorA']],
+  },
+  {
+    title: 'Melting plasma',
+    nodes: [
+      ['plasma', { palette: 4, scale: 4, contrast: 2, warp: 1 }],
+      ['pixel-sort', { threshold: 0.9, length: 0.5 }, { threshold: -0.6, length: 0.4 }],
+      ['slices', { mode: 1, amount: 0.05, slices: 40, gap: 0.2 }, { amount: 0.4 }],
+    ],
+    links: [[0, 'out', 1, 'src'], ['P', 'out', 1, 'threshold'], ['T', 'bass', 1, 'length'], [1, 'out', 2, 'src'], ['T', 'energy', 2, 'amount']],
+    pins: [[0, 'palette'], [1, 'dir'], [2, 'mode']],
+  },
+  {
+    title: 'Sound tunnel',
+    nodes: [
+      ['spectrogram', { direction: 0, palette: 2, gain: 1.5 }],
+      ['polar', { mode: 1, twist: 0.3, spin: 0.1 }],
+      ['lens', { amount: 0.3 }, { amount: 0.3 }],
+      ['grain', { amount: 0.15 }],
+    ],
+    links: [[0, 'out', 1, 'src'], [1, 'out', 2, 'src'], ['T', 'bass', 2, 'amount'], [2, 'out', 3, 'src']],
+    pins: [[0, 'palette'], [1, 'twist'], [1, 'repeat']],
+  },
+];
+
+// Lays the scenes out as four banks of four. The Clock's four-bar ramp, through
+// a Gate, gives one pulse as each scene starts (on the bar line); it steps one
+// Sequencer through the scenes of a bank, and a second Gate steps the bank
+// Sequencer each time the first wraps round. When the track loops, the count
+// goes on, so a short track still shows every scene over a few passes.
+function showreel(scenes) {
+  const nodes = [], links = [], groups = [];
+  const bankX = C(1) + 4 * 330;
+  nodes.push(
+    N('t', 'track', C(0), 40),
+    N('c1', 'clock', C(0), 700),
+    N('c2', 'gate', C(0), 960, { level: 0.5 }),
+    N('c4', 'sequencer', C(0), 1120, { clock: 4, steps: 4, s1: 0, s2: 0.34, s3: 0.67, s4: 1 }),
+    N('c6', 'gate', C(0), 1520, { level: 0.1 }),
+    N('c5', 'sequencer', C(0), 1680, { clock: 4, steps: 4, s1: 0, s2: 0.34, s3: 0.67, s4: 1 }),
+  );
+  links.push(['c1', 'bar4', 'c2', 'in'], ['c2', 'inv', 'c4', 'trigger'], ['c4', 'index', 'c6', 'in'], ['c6', 'inv', 'c5', 'trigger']);
+  const banks = ['a', 'b', 'c', 'd'];
+  scenes.forEach((sc, k) => {
+    const gid = `g${k + 1}`, col = Math.floor(k / 4), row = k % 4;
+    const x = C(1) + col * 330, y = 40 + row * 430;
+    const id = (i) => (i === 'T' ? 't' : `s${k + 1}n${i}`);
+    sc.nodes.forEach(([type, params, depth], i) => nodes.push(G(gid, id(i), type, x + (i % 3) * 250, y + Math.floor(i / 3) * 330, params, depth)));
+    for (const [from, fp, to, tp] of sc.links) links.push(from === 'P' ? ['c1', 'bar4', id(to), tp] : [id(from), fp, id(to), tp]);
+    links.push([id(sc.nodes.length - 1), 'out', `b${col}`, banks[row]]);
+    groups.push({ id: gid, title: sc.title, open: false, exposed: sc.pins.map(([i, param]) => ({ node: id(i), param })) });
+  });
+  for (let b = 0; b < 4; b++) {
+    nodes.push(N(`b${b}`, 'switch', bankX, 160 + b * 420, { count: 2 }, { index: 1 }));
+    links.push(['c4', 'out', `b${b}`, 'index'], [`b${b}`, 'out', 'm', banks[b]]);
+  }
+  nodes.push(
+    N('m', 'switch', bankX + 300, 700, { count: 2 }, { index: 1 }),
+    N('f1', 'bloom', bankX + 600, 700, { intensity: 0.5, threshold: 0.5, radius: 0.5 }, { intensity: 0.4 }),
+    N('f2', 'vignette', bankX + 900, 700),
+    N('out', 'output', bankX + 1200, 740),
+  );
+  links.push(['c5', 'out', 'm', 'index'], ['m', 'out', 'f1', 'src'], ['t', 'energy', 'f1', 'intensity'], ['f1', 'out', 'f2', 'src'], ['f2', 'out', 'out', 'src']);
+  return { ...patch(nodes, links), groups };
+}
+
 export const PRESETS = [
   {
     name: 'Acid tunnel',
@@ -310,6 +534,74 @@ export const PRESETS = [
         ],
       },
     },
+  },
+  { name: 'Grand showreel', patch: showreel(SHOWREEL) },
+  {
+    // beads that become a new shape every bar and ripple with the bass
+    name: 'Bead morph',
+    patch: patch(
+      [
+        N('n1', 'track', C(0), 40),
+        N('n2', 'sequencer', C(0), 560, { clock: 3, steps: 6, s1: 0.05, s2: 0.22, s3: 0.38, s4: 0.55, s5: 0.72, s6: 0.05 }),
+        N('n3', 'morph', C(1), 40, { snap: 3.5, ripple: 0.3, spin: 0.12, tilt: 0.35 }, { ripple: 0.6, scatter: 0.06 }),
+        N('n4', 'bloom', C(2), 40, { intensity: 0.6, threshold: 0.5, radius: 0.5 }, { intensity: 0.4 }),
+        N('n5', 'vignette', C(3), 40),
+        N('n6', 'output', C(4), 80),
+      ],
+      [
+        ['n2', 'out', 'n3', 'shape'],
+        ['n1', 'bass', 'n3', 'ripple'],
+        ['n1', 'kick', 'n3', 'scatter'],
+        ['n3', 'out', 'n4', 'src'],
+        ['n1', 'energy', 'n4', 'intensity'],
+        ['n4', 'out', 'n5', 'src'],
+        ['n5', 'out', 'n6', 'src'],
+      ],
+    ),
+  },
+  {
+    // northern lights behind, lightning on every kick, a galaxy turning in the middle
+    name: 'Storm sky',
+    patch: patch(
+      [
+        N('n1', 'track', C(0), 40),
+        N('n2', 'aurora', C(1), 40, { glow: 1 }, { glow: 0.3 }),
+        N('n3', 'galaxy', C(1), 520, { tilt: 1.1, bright: 0.7 }, { pulse: 0.5 }),
+        N('n4', 'lightning', C(2), 520, { rate: 0, hold: 0.2, bolts: 2 }),
+        N('n5', 'merge', C(3), 40, { mode: 0 }),
+        N('n6', 'bloom', C(4), 40, { intensity: 0.8, threshold: 0.4 }),
+        N('n7', 'output', C(5), 80),
+      ],
+      [
+        ['n1', 'energy', 'n2', 'glow'],
+        ['n1', 'bass', 'n3', 'pulse'],
+        ['n1', 'kick', 'n4', 'strike'],
+        ['n2', 'out', 'n5', 'a'],
+        ['n3', 'out', 'n5', 'b'],
+        ['n4', 'out', 'n5', 'c'],
+        ['n5', 'out', 'n6', 'src'],
+        ['n6', 'out', 'n7', 'src'],
+      ],
+    ),
+  },
+  {
+    // the word is whole when the track is full, and blows away as smoke in the breakdowns
+    name: 'Dissolving word',
+    patch: patch(
+      [
+        N('n1', 'track', C(0), 40),
+        N('n2', 'text', C(1), 40, { text: 'PATCHWERK', size: 1.2, glow: 0.2, color: '#ff4f7b' }),
+        N('n3', 'dissolve', C(2), 40, { scatter: 1, mode: 0, order: 0, style: 1 }, { scatter: -1 }),
+        N('n4', 'bloom', C(3), 40, { intensity: 0.5, threshold: 0.5 }),
+        N('n5', 'output', C(4), 80),
+      ],
+      [
+        ['n1', 'energy', 'n3', 'scatter'],
+        ['n2', 'out', 'n3', 'src'],
+        ['n3', 'out', 'n4', 'src'],
+        ['n4', 'out', 'n5', 'src'],
+      ],
+    ),
   },
   {
     name: 'Empty rack',

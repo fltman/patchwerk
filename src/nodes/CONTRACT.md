@@ -35,6 +35,8 @@ are JavaScript. Image nodes have exactly one image output; their float
   ],
   feedback: false,                 // true → uniform sampler2D t_prev = this node's own output, previous frame
   lod: false,                      // true → inputs get mipmaps, so textureLod(t_src, uv, lod) is valid (cheap big blurs)
+  routes: (p) => ['src'],          // optional: the inputs this frame's picture uses, from the resolved params;
+                                   // the renderer skips drawing whatever only feeds the others (Switch, in Cut mode)
   glsl: `
 vec4 render(vec2 uv) {
   ...
@@ -50,6 +52,14 @@ vec4 render(vec2 uv) {
 | float with `integrate: true` | also `uniform float p_<name>_t` = ∫ value dt over track time | yes |
 | `type: 'select'` with `options` | `uniform int p_<name>` (option index) | yes — the cable (0..1) picks the option |
 | `type: 'color'` with hex default | `uniform vec3 p_<name>` (0..1 sRGB) | no |
+
+A float param marked `trigger: true` also gets `uniform float p_<name>_count` (how many
+times the value has risen through 0.4 — re-armed below 0.2) and `p_<name>_since` (seconds
+since the last time). Use it for things that happen *once per hit*: a new bolt, a new burst.
+Give it `raw: true` too, so a kick cable arrives as it is instead of through depth.
+
+A select marked `fixed: true` gets no jack: use it when changing the value is expensive
+(the particle count reallocates the particles).
 
 When a cable is plugged into a float param, the engine computes
 `base + cable × depth × (max − min)` clamped to `[min, max]`, where *base* is the
@@ -85,13 +95,60 @@ always moves smoothly forward (faster when the cable pushes the speed up).
   `texBorder / texMirror / texRepeat`, `spectrum(x)`, `spectrogram(x, age)`,
   `wave(x)`, `luma`, `hsv2rgb`, `rgb2hsv`, `cosPalette`, `hash11/12/22/32`,
   `snoise(vec3)`, `snoise(vec2)`, `fbm(vec3, octaves)`, `sdCircle`, `sdBox`,
-  `smin`, `fillSd(d)` (anti-aliased fill), `PI`, `TAU`.
+  `smin`, `fillSd(d)` (anti-aliased fill), `sphereDir(uv)` (the direction a pixel
+  is seen in when a 2:1 output is worn as 360° video: y up, −z ahead), `PI`, `TAU`.
 * Globals: `u_time`, `u_dt` (wall-clock seconds this frame), `u_frame`, `u_res`, `u_aspect`, `u_spectrum`
   (128×1 log spectrum), `u_spectrogram` (128×128, y = age), `u_wave` (512×1, −1..1).
 * GLSL ES 3.00 (`texture()`, not `texture2D()`). Loops need constant bounds —
   use `for (int i = 0; i < 64; i++) { if (i >= n) break; ... }`.
 * Keep it fast: it runs every frame at up to 1920×1080 next to 20 other nodes.
   ~64 raymarch steps or ~32 texture taps per pixel is the ceiling.
+
+### What gets drawn
+
+Each frame the renderer draws the image nodes that reach the Output (through
+the inputs `routes` names, when a node has it), and the nodes on screen whose
+previews are on. Nodes that are only there for a preview share a budget of a
+few per frame and take turns, so a rack full of folded scenes stays fast; when
+a node skips frames, its integrated phases and trails catch up when it is next
+drawn. Unused inputs keep their last picture, so `glsl` may still sample them.
+
+## Particle nodes (`src/nodes/particles.js`, engine in `src/engine/particles.js`)
+
+A generator with `particles: { sim, look }` instead of `glsl`. Each particle is one
+texel of two RGBA32F textures: **pos** (xyz, and w = life left) and **vel** (xyz, and a w
+that is yours). Every frame:
+
+1. **`sim`** runs once per particle. Define both:
+   ```glsl
+   void spawn(inout vec4 pos, inout vec4 vel, float id, vec3 rnd);    // set pos.w > 0
+   void simulate(inout vec4 pos, inout vec4 vel, float id, vec3 rnd, float dt);
+   ```
+   `spawn` runs on the first frame (`u_init == 1`, so it can stagger lifetimes) and
+   whenever `pos.w` has fallen to 0 or below; otherwise `simulate` runs. A particle that
+   comes out NaN is spawned again. `id` is 0..1 and stable, `rnd` is fresh every frame,
+   `dt` is wall-clock seconds (≤ 0.05), so like Feedback it keeps moving while paused.
+2. **`look`** runs once per particle in the vertex stage:
+   `vec4 look(vec4 pos, vec4 vel, float id)` → rgb colour, a = size in pixels at 1080p.
+   Size 0 hides it.
+
+Both stages get the prelude, the node's params and inputs (`textureLod(t_src, uv, 0.0)` in
+`look`), `u_count`, `u_side`, plus `rand(id, salt)` (a stable 0..1 per particle — use it,
+not the prelude hashes, which give correlated values for neighbouring ids), `rand3`,
+`randDir(vec2)` (a uniform direction) and `curl(vec3)` (swirling divergence-free noise).
+
+World space: y up, the camera looks down −z from z = 2.5, and at zoom 1 the plane z = 0
+spans y −0.5..0.5 like `centered()`. Every particle node ends its params with the shared
+view (`view()` in particles.js): `density` (the count), `style` (Glow is additive, Bead a
+lit depth-tested sphere, Dot a flat disc), `size`, `bright`, `trail`, `spin`, `tilt`, `zoom`.
+The picture is premultiplied and transparent where there are no particles.
+
+## Groups and plugins
+
+Groups are an editor matter: `node.group` names the group, `graph.groups` holds its title,
+whether it is open, and the params pinned to the folded box. The renderer ignores them,
+so a node needs nothing to be groupable. A plugin is `graph.snapshotGroup()` — the
+members and the cables between them — and `graph.insertPlugin()` places a copy.
 
 ## Lights (`src/nodes/dmx.js`)
 

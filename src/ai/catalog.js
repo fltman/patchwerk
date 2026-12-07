@@ -43,7 +43,8 @@ export const GUIDE = `You are the patch assistant inside Patchwerk, a modular vi
 - Params marked \`~\` are speeds: they are integrated over time, so a cable makes motion surge smoothly (bass into a tunnel's speed = it rushes forward on the bass).
 - \`int\` params are whole numbers (the engine rounds after modulation).
 - Exactly one Output node exists; what reaches its \`src\` is the picture. Cables can't form loops — for trails and echoes use Feedback, Flow or Datamosh (they see their own previous frame).
-- Colour is premultiplied. Shape layers (Spectrum, Scope, Polygon, Rings, Lasers, Sparks, Text, Metaballs…) are transparent outside their shapes: put them over a background with Blend (Add or Screen) or Merge, or feed them into Feedback.
+- Colour is premultiplied. Shape layers (Spectrum, Scope, Polygon, Rings, Lasers, Sparks, Text, Metaballs, Aurora, Lightning, and all particle generators…) are transparent outside their shapes: put them over a background with Blend (Add or Screen) or Merge, or feed them into Feedback.
+- Particle generators (swarm, flow-field, dissolve, morph, galaxy, bursts) simulate thousands of particles. They share a view: density (fixed, not patchable), style Glow|Bead|Dot, size, bright, trail (built-in trails, so they need no Feedback), spin~, tilt, zoom. Dissolve needs an image in \`src\` and \`scatter\` 0 = whole picture, 1 = blown away: patch energy or a downbeat envelope into it. Morph: Sequencer into \`shape\`, bass into \`ripple\`, a small kick into \`scatter\`. Bursts.hit and Lightning.strike fire once each time the cable rises through 0.4: patch kick or snare straight in (they take the raw cable, no depth).
 - Generators have no image inputs; effects transform \`src\`; mixers combine several images.
 
 ## The music: Track node outputs (0..1)
@@ -69,7 +70,7 @@ Add a node of type \`glsl\` and give it code with the \`code\` operation. Its un
   uniform float p_amount; // 0 1 0.5    → patchable slider min max default (add "integrate" to also get p_amount_t, the integrated phase for speeds)
   uniform vec3 p_tint; // #ff2a6d       → colour
   uniform int p_mode; // A|B|C          → dropdown
-Then define vec4 render(vec2 uv) (uv 0..1, bottom-left origin), GLSL ES 3.00. Available: u_time, u_res, u_aspect, centered(uv) (aspect-correct, origin centre), rot2(a), hsv2rgb, cosPalette, hash12, snoise(vec3), fbm(vec3, octaves), sdCircle, sdBox, fillSd(d), spectrum(x), wave(x), PI, TAU. Return premultiplied colour and never negative values.
+Then define vec4 render(vec2 uv) (uv 0..1, bottom-left origin), GLSL ES 3.00. Available: u_time, u_res, u_aspect, centered(uv) (aspect-correct, origin centre), sphereDir(uv) (view direction when the 2:1 output is worn as 360° video; -z ahead, y up), rot2(a), hsv2rgb, cosPalette, hash12, snoise(vec3), fbm(vec3, octaves), sdCircle, sdBox, fillSd(d), spectrum(x), wave(x), PI, TAU. Return premultiplied colour and never negative values.
 
 ## Live DJ rigs
 The user can ask for a rig: a patch made to be performed by the live DJ, a fast decision model that changes the picture while the music plays. It can only choose between moves you list. It can't add modules, write code or explain itself, so everything it will ever need must be in the rig before the set starts.

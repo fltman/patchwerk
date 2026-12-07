@@ -1223,4 +1223,124 @@ vec4 render(vec2 uv) {
   return vec4(clamp(col, 0.0, 1.0), 1.0);
 }`,
   },
+
+  // ── light shows ─────────────────────────────────────────────
+  {
+    type: 'aurora',
+    title: 'Aurora',
+    category: 'generator',
+    description: 'Northern-lights curtains folding and rippling across the sky',
+    tags: ['northern lights', 'curtain', 'sky', 'glow', 'rays', 'ambient'],
+    params: [
+      { name: 'layers', label: 'Curtains', min: 1, max: 5, default: 3, step: 1 },
+      { name: 'scale', label: 'Folds', min: 0.5, max: 4, default: 1.5 },
+      { name: 'height', label: 'Height', min: 0, max: 0.6, default: 0.22 },
+      { name: 'rays', label: 'Rays', min: 0, max: 1, default: 0.5 },
+      { name: 'speed', label: 'Speed', min: -1, max: 1, default: 0.2, integrate: true },
+      { name: 'glow', label: 'Glow', min: 0, max: 3, default: 1.2 },
+      { name: 'colorA', label: 'Low', type: 'color', default: '#2bff88' },
+      { name: 'colorB', label: 'High', type: 'color', default: '#c03bff' },
+    ],
+    glsl: `
+vec4 render(vec2 uv) {
+  vec2 p = centered(uv);
+  float t = p_speed_t;
+  vec3 col = vec3(0.0);
+  for (int i = 0; i < 5; i++) {
+    if (i >= int(p_layers)) break;
+    float fi = float(i);
+    float x = p.x * p_scale * (1.0 + fi * 0.35) + fi * 7.3;
+    // the curtain's lower hem, folding slowly
+    float hem = p_height - 0.3 + 0.17 * snoise(vec2(x * 0.6 + t * 0.15, fi * 3.1)) + 0.06 * snoise(vec2(x * 2.1 - t * 0.3, fi + 9.0));
+    float d = p.y - hem;
+    float curtain = exp(-max(d, 0.0) * (2.5 + fi)) * smoothstep(-0.02, 0.025, d);
+    float r = 0.55 + 0.45 * snoise(vec2(x * 9.0 + 2.0 * snoise(vec2(x * 1.3, t * 0.2 + fi)), t * 0.5 + fi));
+    r = pow(max(r, 0.0), 1.0 + p_rays * 3.0);
+    vec3 c = mix(p_colorA, p_colorB, clamp(d * 2.2, 0.0, 1.0));
+    col += c * curtain * r * (1.0 - fi * 0.12) * p_glow * 0.7;
+  }
+  col = clamp(col, 0.0, 1.0);
+  return vec4(col, max(col.r, max(col.g, col.b)));
+}`,
+  },
+  {
+    type: 'lightning',
+    title: 'Lightning',
+    category: 'generator',
+    description: 'Jagged forking bolts that strike anew on every hit or at a steady rate',
+    tags: ['bolt', 'electric', 'zigzag', 'laser', 'strike', 'thunder', 'storm'],
+    params: [
+      { name: 'strike', label: 'Strike', min: 0, max: 1, default: 0, trigger: true, raw: true },
+      { name: 'rate', label: 'Auto rate', min: 0, max: 12, default: 2, integrate: true },
+      { name: 'bolts', label: 'Bolts', min: 1, max: 6, default: 3, step: 1 },
+      { name: 'jag', label: 'Jaggedness', min: 0, max: 1, default: 0.55 },
+      { name: 'branches', label: 'Branches', min: 0, max: 1, default: 0.5 },
+      { name: 'hold', label: 'Hold', min: 0, max: 1, default: 0.5 },
+      { name: 'width', label: 'Width', min: 0.3, max: 3, default: 1 },
+      { name: 'glow', label: 'Glow', min: 0, max: 2, default: 1 },
+      { name: 'colorA', label: 'Color A', type: 'color', default: '#ff2a4d' },
+      { name: 'colorB', label: 'Color B', type: 'color', default: '#3a6bff' },
+    ],
+    glsl: `
+// piecewise-linear noise: straight segments with sharp kinks, like a real bolt
+float kinks(float x, float seed) {
+  float i = floor(x), f = fract(x);
+  return mix(hash12(vec2(i, seed)), hash12(vec2(i + 1.0, seed)), f) * 2.0 - 1.0;
+}
+float offsetAt(float s, float seed) {
+  float o = 0.0, a = 0.5, fr = 4.0;
+  for (int k = 0; k < 4; k++) {
+    o += kinks(s * fr, seed + float(k) * 13.7) * a;
+    fr *= 2.3;
+    a *= 0.25 + p_jag * 0.45;
+  }
+  return o;
+}
+// distance from p to the bolt a→b, with its slope taken into account
+float bolt(vec2 p, vec2 a, vec2 b, float seed, float amp) {
+  vec2 ab = b - a;
+  float L = length(ab);
+  vec2 dir = ab / L, nrm = vec2(-dir.y, dir.x);
+  float s = dot(p - a, dir) / L;
+  if (s < 0.0 || s > 1.0) return 1e3;
+  float off = offsetAt(s, seed) * amp;
+  float slope = (offsetAt(s + 0.002, seed) - offsetAt(s - 0.002, seed)) * amp / (0.004 * L);
+  return abs(dot(p - a, nrm) - off) / sqrt(1.0 + slope * slope);
+}
+vec4 render(vec2 uv) {
+  vec2 p = centered(uv);
+  float seed = floor(p_rate_t) + p_strike_count * 101.0;
+  float autoAge = p_rate > 0.01 ? fract(p_rate_t) / p_rate : 1000.0;
+  float age = min(p_strike_since, autoAge);
+  float flash = mix(exp(-age * 10.0), 1.0, p_hold * 0.85);
+  vec3 col = vec3(0.0);
+  for (int j = 0; j < 6; j++) {
+    if (j >= int(p_bolts)) break;
+    float fj = float(j);
+    vec3 h = hash32(vec2(seed * 0.731 + fj * 3.17, fj + 1.3));
+    vec2 a = vec2((h.x - 0.5) * u_aspect * 1.1, 0.6);
+    vec2 b = vec2((h.y - 0.5) * u_aspect * 1.1, -0.6);
+    float amp = 0.09 + 0.08 * h.z;
+    float d = bolt(p, a, b, seed + fj * 7.7, amp);
+    // forks: shorter, thinner bolts leaving the main one
+    for (int k = 0; k < 2; k++) {
+      vec3 hb = hash32(vec2(seed + fj * 5.1, float(k) + 7.0));
+      if (hb.x > p_branches) continue;
+      float s0 = 0.25 + 0.5 * hb.y;
+      vec2 dir = normalize(b - a), nrm = vec2(-dir.y, dir.x);
+      vec2 start = mix(a, b, s0) + nrm * offsetAt(s0, seed + fj * 7.7) * amp;
+      float ang = (hb.z - 0.5) * 1.6;
+      vec2 bd = rot2(ang) * dir;
+      d = min(d, bolt(p, start, start + bd * length(b - a) * (0.25 + 0.3 * hb.z), seed + fj * 3.3 + float(k) * 9.1, amp * 0.5) * 1.6);
+    }
+    vec3 c = mod(fj, 2.0) < 1.0 ? p_colorA : p_colorB;
+    float w = 0.0012 * p_width;
+    float core = exp(-d / w);
+    float halo = p_glow * 0.004 / (d + 0.006);
+    col += (c * (core * 1.5 + halo) + core * 0.5) * flash;
+  }
+  col = clamp(col, 0.0, 1.0);
+  return vec4(col, max(col.r, max(col.g, col.b)));
+}`,
+  },
 ];

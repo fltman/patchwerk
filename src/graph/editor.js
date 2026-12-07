@@ -1,6 +1,7 @@
 // The patching surface: nodes as DOM, cables as SVG, pan/zoom, drag-to-patch.
 import { CATEGORIES, inputPorts, outputPorts, isImage, isFloatParam, defFor } from '../nodes/index.js';
 import { DEFAULT_DEPTH } from '../engine/renderer.js';
+import { GroupLayer } from './groups.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const el = (tag, cls, text) => {
@@ -22,6 +23,8 @@ function fmt(p, v) {
   const s = a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
   return p.unit ? `${s}${p.unit}` : s;
 }
+
+export { fmt };
 
 export function cablePath(x1, y1, x2, y2) {
   const dx = Math.max(40, Math.abs(x2 - x1) * 0.5);
@@ -49,13 +52,14 @@ export class Editor extends EventTarget {
     this.dragPath = svg('path', 'drag-cable');
     this.svg.append(this.linkLayer, this.dragPath);
     this.world.append(this.svg);
-    this.hint = el('div', 'graph-hint', 'Double-click or press Tab to add a node · drag between ports to patch · pinch / ⌘-scroll to zoom');
+    this.hint = el('div', 'graph-hint', 'Double-click or press Tab to add a node · drag between ports to patch · ⌘G groups the selection · pinch / ⌘-scroll to zoom');
     root.append(this.world, this.hint);
+    this.groups = new GroupLayer(this);
 
     graph.addEventListener('change', (e) => {
       const k = e.detail.kind;
       if (k === 'load') this.rebuild();
-      else if (k === 'structure') this.sync();
+      else if (k === 'structure' || k === 'group') this.sync();
     });
     this.bindEvents();
     this.rebuild();
@@ -92,9 +96,15 @@ export class Editor extends EventTarget {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const n of nodes) {
       const v = this.views.get(n.id);
+      if (v?.hidden) continue;
       x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y);
       x1 = Math.max(x1, n.x + (v?.w ?? 220)); y1 = Math.max(y1, n.y + (v?.h ?? 200));
     }
+    for (const gv of this.groups.collapsed) {
+      x0 = Math.min(x0, gv.x); y0 = Math.min(y0, gv.y);
+      x1 = Math.max(x1, gv.x + (gv.w ?? 220)); y1 = Math.max(y1, gv.y + (gv.h ?? 200));
+    }
+    if (!Number.isFinite(x0)) return;
     const r = this.root.getBoundingClientRect();
     const w = r.width - (this.insetRight ?? 0); // e.g. the chat panel covering the right edge
     const z = Math.min(1.1, Math.max(0.2, Math.min((w - 80) / (x1 - x0), (r.height - 80) / (y1 - y0))));
@@ -140,8 +150,11 @@ export class Editor extends EventTarget {
         pv.port.classList.toggle('plugged', [...g.links.values()].some((l) => l.from === id && l.fromPort === port));
       }
     }
+    this.groups.sync();
     requestAnimationFrame(() => {
-      for (const v of this.views.values()) { v.w = v.el.offsetWidth; v.h = v.el.offsetHeight; }
+      for (const v of this.views.values()) if (!v.hidden) { v.w = v.el.offsetWidth; v.h = v.el.offsetHeight; }
+      this.groups.measure();
+      this.groups.relayout();
       this.updateCables();
     });
     this.root.classList.toggle('empty', g.nodes.size === 0);
@@ -164,7 +177,21 @@ export class Editor extends EventTarget {
     const body = el('div', 'node-body');
     root.append(body);
 
-    const v = { el: root, node, def, inputs: new Map(), outputs: new Map(), params: new Map(), selects: new Map(), fields: new Map(), thumb: null, code: node.code, w: 220, h: 200 };
+    const v = { el: root, node, def, inputs: new Map(), outputs: new Map(), params: new Map(), selects: new Map(), fields: new Map(), pins: new Map(), thumb: null, code: node.code, w: 220, h: 200 };
+    // ★ on a param row pins it to the front of the node's group when collapsed
+    const pin = (row, p) => {
+      const b = el('span', 'pin', '★');
+      b.title = 'Show this on the group box when it is folded';
+      b.addEventListener('pointerdown', (e) => e.stopPropagation());
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!node.group) return;
+        g.toggleExposed(node.group, node.id, p.name);
+        g.commit();
+      });
+      row.append(b);
+      v.pins.set(p.name, b);
+    };
 
     const makePort = (dir, kind, name) => {
       const p = el('span', `port ${dir} ${kind}`);
@@ -208,16 +235,23 @@ export class Editor extends EventTarget {
         }
         v.inputs.set(p.name, { port, row, depthRow });
         v.params.set(p.name, { ...s, p, depth });
+        pin(row, p);
       } else if (p.type === 'select') {
         const sel = el('select', 'select');
         p.options.forEach((o, i) => sel.append(new Option(o, i)));
         sel.value = node.params[p.name];
         sel.addEventListener('change', () => { g.setParam(node.id, p.name, Number(sel.value)); g.commit(); });
+        v.selects.set(p.name, sel);
+        pin(row, p);
+        if (p.fixed) { // no jack: not patchable
+          row.prepend(el('span', 'plabel', p.label ?? p.name), sel);
+          body.append(row);
+          continue;
+        }
         const port = makePort('in', 'float', p.name);
-        row.append(port, el('span', 'plabel', p.label ?? p.name), sel);
+        row.prepend(port, el('span', 'plabel', p.label ?? p.name), sel);
         body.append(row);
         v.inputs.set(p.name, { port, row });
-        v.selects.set(p.name, sel);
       } else if (p.type === 'color') {
         const c = el('input', 'color');
         c.type = 'color';
@@ -226,6 +260,7 @@ export class Editor extends EventTarget {
         c.addEventListener('change', () => g.commit());
         v.fields.set(p.name, c);
         row.append(el('span', 'plabel', p.label ?? p.name), c);
+        pin(row, p);
         body.append(row);
       } else if (p.type === 'text') {
         const t = el('textarea', 'text');
@@ -347,6 +382,8 @@ export class Editor extends EventTarget {
   }
 
   portCenter(nodeId, port, dir) {
+    const viaGroup = this.groups.portCenter(nodeId, port, dir);
+    if (viaGroup !== undefined) return viaGroup;
     const v = this.views.get(nodeId);
     const pv = (dir === 'out' ? v?.outputs : v?.inputs)?.get(port);
     if (!pv) return null;
@@ -376,6 +413,7 @@ export class Editor extends EventTarget {
       else this.selected.add(id);
     }
     for (const [nid, v] of this.views) v.el.classList.toggle('selected', this.selected.has(nid));
+    this.groups.markSelected();
     this.dispatchEvent(new CustomEvent('select', { detail: { ids: [...this.selected] } }));
   }
 
@@ -389,13 +427,14 @@ export class Editor extends EventTarget {
       y: clientY,
       filter: (d) => {
         if (d.type === 'output' && hasOutput) return false;
-        if (!from) return true;
+        if (!from || d.plugin) return true;
         const full = defFor({ type: d.type });
         const ports = from.dir === 'out' ? inputPorts(full) : outputPorts(full);
         return ports.some((p) => p.kind === from.kind);
       },
       onPick: (d) => {
         const w = 220;
+        if (d.plugin) { this.placePlugin(d.plugin, from?.dir === 'in' ? pos.x - w - 20 : pos.x, pos.y - 20, from); return; }
         const node = g.addNode(d.type, from?.dir === 'in' ? pos.x - w - 20 : pos.x, pos.y - 20);
         if (from) {
           const full = g.def(node);
@@ -413,6 +452,43 @@ export class Editor extends EventTarget {
     });
   }
 
+  // A saved plugin as a new folded group; patched onto the cable it was dragged from, if any.
+  placePlugin(plugin, x, y, from = null) {
+    const g = this.graph;
+    const grp = g.insertPlugin(plugin, x, y);
+    if (!grp) { this.dispatchEvent(new CustomEvent('message', { detail: { text: `“${plugin.name}” has no nodes this version knows` } })); return; }
+    if (from) {
+      const { inputs, outputs } = g.boundary(grp.id);
+      if (from.dir === 'out') {
+        const t = inputs.find((p) => p.kind === from.kind);
+        if (t) g.connect(from.node, from.port, t.node, t.name);
+      } else {
+        const s = outputs.find((p) => p.kind === from.kind);
+        if (s) g.connect(s.node, s.name, from.node, from.port);
+      }
+    }
+    g.commit();
+    this.selected = new Set(g.members(grp.id).map((n) => n.id));
+    this.select(null, true);
+  }
+
+  // ⌘G: the selection becomes one folded group. ⇧⌘G: groups in the selection come apart.
+  groupSelected() {
+    const ids = [...this.selected].filter((id) => this.graph.nodes.get(id)?.type !== 'output');
+    if (!ids.length) return;
+    const grp = this.graph.group(ids, 'Group');
+    this.graph.commit();
+    this.dispatchEvent(new CustomEvent('message', { detail: { text: 'Grouped — ▸ opens it, ★ on a slider puts it on the box, ⤓ saves it as a plugin' } }));
+    return grp;
+  }
+
+  ungroupSelected() {
+    const gids = new Set([...this.selected].map((id) => this.graph.nodes.get(id)?.group).filter(Boolean));
+    if (!gids.size) return;
+    for (const gid of gids) this.graph.ungroup(gid);
+    this.graph.commit();
+  }
+
   deleteSelected() {
     if (!this.selected.size) return;
     for (const id of this.selected) this.graph.removeNode(id);
@@ -423,9 +499,15 @@ export class Editor extends EventTarget {
   duplicateSelected() {
     const g = this.graph;
     const fresh = [];
+    const whole = [...g.groups.keys()].filter((gid) => g.members(gid).every((n) => this.selected.has(n.id)));
+    for (const gid of whole) {
+      const ms = g.members(gid);
+      const copy = g.insertPlugin(g.snapshotGroup(gid), Math.min(...ms.map((n) => n.x)) + 40, Math.min(...ms.map((n) => n.y)) + 40);
+      if (copy) fresh.push(...g.members(copy.id).map((n) => n.id));
+    }
     for (const id of this.selected) {
       const n = g.nodes.get(id);
-      if (!n || n.type === 'output') continue;
+      if (!n || n.type === 'output' || whole.includes(n.group)) continue;
       const copy = g.addNode(n.type, n.x + 30, n.y + 30, { params: { ...n.params }, depth: { ...n.depth }, code: n.code });
       fresh.push(copy.id);
     }
@@ -448,7 +530,7 @@ export class Editor extends EventTarget {
 
     root.addEventListener('pointerdown', (e) => {
       const portEl = e.target.closest('.port');
-      const nodeEl = e.target.closest('.node');
+      const nodeEl = e.target.closest('.node, .group-bar')?.closest('.node, .group-frame');
       if (e.target.closest('select, input, textarea, .slider')) return;
       if (portEl) {
         e.preventDefault();
@@ -458,10 +540,19 @@ export class Editor extends EventTarget {
         return;
       }
       if (nodeEl && e.button === 0) {
-        const id = nodeEl.dataset.id;
-        if (e.shiftKey) this.select(id, true);
-        else if (!this.selected.has(id)) this.select(id);
-        if (e.target.closest('.node-head')) {
+        const gid = nodeEl.dataset.group;
+        if (gid) {
+          // a folded group selects (and drags) all its members
+          const ids = this.graph.members(gid).map((n) => n.id);
+          if (!e.shiftKey && !ids.every((id) => this.selected.has(id))) this.selected.clear();
+          for (const id of ids) this.selected.add(id);
+          this.select(null, true);
+        } else {
+          const id = nodeEl.dataset.id;
+          if (e.shiftKey) this.select(id, true);
+          else if (!this.selected.has(id)) this.select(id);
+        }
+        if (e.target.closest('.node-head, .group-bar')) {
           root.setPointerCapture(e.pointerId);
           nodeDrag = {
             x: e.clientX, y: e.clientY, moved: false,
@@ -493,6 +584,7 @@ export class Editor extends EventTarget {
           v.el.style.left = `${nx}px`;
           v.el.style.top = `${ny}px`;
         }
+        this.groups.relayout();
         this.updateCables(new Set(nodeDrag.start.map((s) => s.id)));
       } else if (cable) {
         this.updateDragCable(cable, e);
@@ -520,9 +612,11 @@ export class Editor extends EventTarget {
     const under = (e) => document.elementFromPoint(e.clientX, e.clientY) ?? e.target;
     root.addEventListener('dblclick', (e) => {
       const hit = under(e);
-      if (hit.closest('.node, .link')) {
+      if (hit.closest('.node, .link, .group-frame')) {
         const head = hit.closest('.node-head');
-        if (head) this.dispatchEvent(new CustomEvent('open-code', { detail: { id: head.parentElement.dataset.id } }));
+        const gid = head?.parentElement.dataset.group;
+        if (gid) { this.groups.rename(gid); return; }
+        if (head && head.parentElement.dataset.id) this.dispatchEvent(new CustomEvent('open-code', { detail: { id: head.parentElement.dataset.id } }));
         return;
       }
       this.openAdd(e.clientX, e.clientY);
@@ -581,17 +675,23 @@ export class Editor extends EventTarget {
     if (!r.width) return out;
     const { x, y, zoom } = this.view;
     for (const [id, v] of this.views) {
+      if (v.hidden) continue;
       const n = v.node;
       const sx = x + n.x * zoom, sy = y + n.y * zoom;
       if (sx + v.w * zoom < 0 || sy + v.h * zoom < 0 || sx > r.width || sy > r.height) continue;
       out.push(id);
     }
+    for (const id of this.groups.visible(r)) if (!out.includes(id)) out.push(id);
     return out;
   }
 
   thumbTargets(visible) {
     if (!this.thumbsOn || this.view.zoom < 0.35) return [];
-    return visible.map((id) => this.views.get(id)).filter((v) => v?.thumb).map((v) => ({ id: v.node.id, canvas: v.thumb }));
+    return visible.map((id) => {
+      const v = this.views.get(id);
+      const canvas = v?.hidden ? this.groups.thumbFor(id) : v?.thumb;
+      return canvas ? { id, canvas } : null;
+    }).filter(Boolean);
   }
 
   tick(renderer, visible) {
@@ -609,7 +709,7 @@ export class Editor extends EventTarget {
           pv.val.textContent = fmt(p, eff[name]);
         }
         for (const [name, sel] of v.selects) {
-          const linked = v.inputs.get(name).row.classList.contains('linked');
+          const linked = !!v.inputs.get(name)?.row.classList.contains('linked');
           sel.disabled = linked;
           const want = String(linked ? eff[name] : v.node.params[name]);
           if (sel.value !== want) sel.value = want;
@@ -625,6 +725,7 @@ export class Editor extends EventTarget {
         v.err.textContent = errs ? errs.slice(0, 3).map((x) => (x.line ? `line ${x.line}: ${x.message}` : x.message)).join('\n') : '';
       }
     }
+    this.groups.tick(renderer, fmt);
     // control cables glow with the signal they carry
     for (const lv of this.linkViews.values()) {
       if (lv.kind !== 'float') continue;
@@ -641,8 +742,11 @@ export class Editor extends EventTarget {
       v.el.style.left = `${n.x}px`;
       v.el.style.top = `${n.y}px`;
     }
+    this.groups.relayout();
     requestAnimationFrame(() => {
-      for (const v of this.views.values()) { v.w = v.el.offsetWidth; v.h = v.el.offsetHeight; }
+      for (const v of this.views.values()) if (!v.hidden) { v.w = v.el.offsetWidth; v.h = v.el.offsetHeight; }
+      this.groups.measure();
+      this.groups.relayout();
       this.updateCables();
     });
   }

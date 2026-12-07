@@ -1080,4 +1080,78 @@ vec4 render(vec2 uv) {
   return vec4(mix(c, p_color, k), mix(s.a, 1.0, k));
 }`,
   },
+
+  // ── slicing & sorting ───────────────────────────────────────
+  {
+    type: 'slices',
+    title: 'Slices',
+    category: 'effect',
+    description: 'Cuts the image into strips and slides each one: noise, the spectrum, a wave or stairs',
+    tags: ['granular', 'strips', 'offset', 'glitch', 'shift', 'scan', 'blinds'],
+    inputs: [{ name: 'src', label: 'Image' }],
+    params: [
+      { name: 'slices', label: 'Slices', min: 2, max: 96, default: 28, step: 1 },
+      { name: 'amount', label: 'Amount', min: 0, max: 0.6, default: 0.15 },
+      { name: 'mode', label: 'Mode', type: 'select', options: ['Noise', 'Spectrum', 'Wave', 'Stairs'], default: 0 },
+      { name: 'dir', label: 'Direction', type: 'select', options: ['Vertical strips', 'Horizontal strips'], default: 0 },
+      { name: 'speed', label: 'Speed', min: -2, max: 2, default: 0.4, integrate: true },
+      { name: 'bend', label: 'Bend', min: 0, max: 1, default: 0.3 },
+      { name: 'gap', label: 'Gap', min: 0, max: 0.8, default: 0.15 },
+    ],
+    glsl: `
+vec4 render(vec2 uv) {
+  vec2 q = p_dir == 0 ? uv : uv.yx;
+  float n = floor(p_slices);
+  float i = floor(q.x * n), f = fract(q.x * n);
+  float t = p_speed_t;
+  float off;
+  if (p_mode == 0) off = snoise(vec2(i * 0.37, t));
+  else if (p_mode == 1) off = spectrum((i + 0.5) / n) * 2.0 - 0.6;
+  else if (p_mode == 2) off = sin(i / n * TAU * 2.0 + t * 3.0);
+  else off = fract(sin(i * 12.9898 + floor(t) * 78.233) * 43758.5453) * 2.0 - 1.0;
+  // each strip also bends a little across its width, so the cuts read as curves
+  q.y += off * p_amount + (f - 0.5) * off * p_bend * p_amount * 1.5;
+  vec2 s = p_dir == 0 ? q : q.yx;
+  vec4 c = texture(t_src, mirrorUV(s));
+  float w = p_gap * 0.5 + 1e-4;
+  float g = smoothstep(0.0, w, f) * (1.0 - smoothstep(1.0 - w, 1.0, f));
+  return c * g;
+}`,
+  },
+  {
+    type: 'pixel-sort',
+    title: 'Pixel Sort',
+    category: 'effect',
+    description: 'Bright (or dark) runs of pixels melt into long streaks, like sorted pixels',
+    tags: ['sort', 'glitch', 'melt', 'drip', 'streak', 'databend'],
+    inputs: [{ name: 'src', label: 'Image' }],
+    params: [
+      { name: 'threshold', label: 'Threshold', min: 0, max: 1, default: 0.45 },
+      { name: 'length', label: 'Length', min: 0, max: 1, default: 0.5 },
+      { name: 'dir', label: 'Direction', type: 'select', options: ['Down', 'Up', 'Left', 'Right'], default: 0 },
+      { name: 'mode', label: 'Sort', type: 'select', options: ['Bright', 'Dark'], default: 0 },
+      { name: 'mix', label: 'Mix', min: 0, max: 1, default: 1 },
+    ],
+    glsl: `
+bool inRun(vec4 c) { float l = luma(c.rgb); return p_mode == 0 ? l > p_threshold : l < p_threshold; }
+vec4 render(vec2 uv) {
+  vec4 here = texture(t_src, uv);
+  if (p_length <= 0.0 || !inRun(here)) return here;
+  vec2 dir = p_dir == 0 ? vec2(0.0, 1.0) : p_dir == 1 ? vec2(0.0, -1.0) : p_dir == 2 ? vec2(-1.0, 0.0) : vec2(1.0, 0.0);
+  vec2 stp = dir * p_length * 0.6 / 32.0 * vec2(1.0 / u_aspect, 1.0);
+  // walk back up the run to where it starts; that colour streaks down to here
+  vec4 head = here;
+  float k = 0.0;
+  for (int i = 1; i <= 32; i++) {
+    vec2 s = uv + stp * float(i);
+    if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0) break;
+    vec4 c = texture(t_src, s);
+    if (!inRun(c)) break;
+    head = c;
+    k = float(i);
+  }
+  vec4 streak = mix(head, here, 0.15 + 0.25 * k / 32.0);
+  return mix(here, streak, p_mix);
+}`,
+  },
 ];

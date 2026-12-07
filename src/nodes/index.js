@@ -5,6 +5,7 @@ import mix from './mix.js';
 import control from './control.js';
 import special from './special.js';
 import dmx from './dmx.js';
+import particles from './particles.js';
 import { customDef, DEFAULT_CODE } from './custom.js';
 
 export const CATEGORIES = {
@@ -15,14 +16,18 @@ export const CATEGORIES = {
   mix: { label: 'Mix', badge: 'MIX', color: '#00a6c8' },
   custom: { label: 'Code', badge: 'GLSL', color: '#f15bb5' },
   dmx: { label: 'Lights', badge: 'DMX', color: '#ffd166' },
+  plugin: { label: 'My plugins', badge: 'PLUG', color: '#ff7b54' },
   output: { label: 'Output', badge: 'OUT', color: '#e63946' },
 };
 
-// image nodes the shader check compiles (custom GLSL is checked through its default code)
+// fragment-shader nodes the shader check compiles (custom GLSL is checked through its default code)
 export const imageNodes = [...generators, ...effects, ...mix, ...dmx.filter((d) => d.glsl), ...special, customDef(DEFAULT_CODE)];
 
+// particle generators: a simulation and a look instead of one fragment pass
+export const particleNodes = particles;
+
 const glslStub = { type: 'glsl', title: 'GLSL', category: 'custom', description: customDef(DEFAULT_CODE).description, tags: ['code', 'shader', 'custom', 'write'] };
-export const allNodes = [...control, ...generators, ...effects, ...mix, ...dmx, ...special, glslStub];
+export const allNodes = [...control, ...generators, ...particles, ...effects, ...mix, ...dmx, ...special, glslStub];
 const byType = new Map(allNodes.map((d) => [d.type, d]));
 
 export function getDef(type) { return byType.get(type); }
@@ -33,10 +38,10 @@ export function defFor(node) {
   return byType.get(node.type);
 }
 
-export const isImage = (def) => !!def && typeof def.glsl === 'string';
+export const isImage = (def) => !!def && (typeof def.glsl === 'string' || !!def.particles);
 export const isFloatParam = (p) => !p.type || p.type === 'float';
-// float params and dropdowns take control cables
-export const isPatchable = (p) => isFloatParam(p) || p.type === 'select';
+// float params and dropdowns take control cables (unless `fixed`: changing it costs a reallocation)
+export const isPatchable = (p) => (isFloatParam(p) || p.type === 'select') && !p.fixed;
 
 export function inputPorts(def) {
   if (!def) return [];

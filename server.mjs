@@ -2,7 +2,8 @@
 // conversation to OpenRouter (the API key stays here; the browser never sees it),
 // + /api/decide, which does the same for the live DJ's decisions,
 // + /api/out, which publishes the picture to Syphon, Spout and NDI,
-// + /api/live, which brings in what Soundwerk is playing.
+// + /api/live, which brings in what Soundwerk is playing,
+// + /api/quest, which sends the picture to a headset as 360° video.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -10,11 +11,13 @@ import { fileURLToPath } from 'node:url';
 import { systemPrompt, TOOLS } from './src/ai/catalog.js';
 import { attachOutputs, availableOutputs, outputLabels, sameOrigin } from './server/outputs.mjs';
 import { attachLive } from './server/live.mjs';
+import { attachQuest } from './server/quest.mjs';
 
 const PORT = Number(process.env.PORT) || 8270;
+const QUEST_PORT = Number(process.env.PATCHWERK_QUEST_PORT) || PORT + 1; // the headset's https server, while Quest is on
 const HOST = process.env.HOST || '127.0.0.1'; // local only: /api/chat spends your OpenRouter credit
 const MODEL = process.env.PATCHWERK_MODEL || 'anthropic/claude-sonnet-5.5';
-const DJ_MODEL = process.env.PATCHWERK_DJ_MODEL || 'inception/mercury-decide';
+const DJ_MODEL = process.env.PATCHWERK_DJ_MODEL || '~typesafe/jev-latest'; // inception/mercury-decide lost its endpoints in Dec 2026
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -126,4 +129,5 @@ const server = createServer(async (req, res) => {
 });
 attachOutputs(server, outputs);
 attachLive(server);
+attachQuest(server, { port: QUEST_PORT });
 server.listen(PORT, HOST, () => console.log(`Patchwerk → http://localhost:${PORT}  (assistant: ${MODEL}; DJ: ${DJ_MODEL}; outputs: ${outputLabels(outputs).join(', ') || 'none'})`));

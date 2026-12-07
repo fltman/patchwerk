@@ -13,6 +13,8 @@ export class AddMenu {
     host.append(this.el);
     this.items = [];
     this.active = 0;
+    this.extra = () => [];         // more entries, e.g. saved plugins (see ui/plugins.js)
+    this.onRemove = null;          // (entry) => void, offered on entries that can be deleted
 
     this.input.addEventListener('input', () => this.render());
     this.input.addEventListener('keydown', (e) => {
@@ -61,7 +63,7 @@ export class AddMenu {
       return t.startsWith(query) ? 0 : t.includes(query) ? 1 : 2;
     };
     const order = Object.keys(CATEGORIES);
-    this.items = allNodes
+    this.items = [...allNodes, ...this.extra()]
       .filter((d) => this.filter(d) && match(d))
       .sort((a, b) => rank(a) - rank(b) || order.indexOf(a.category) - order.indexOf(b.category));
     this.active = 0;
@@ -82,6 +84,21 @@ export class AddMenu {
       row.innerHTML = '<span class="dot"></span><span class="t"></span><span class="d"></span>';
       row.querySelector('.t').textContent = d.title;
       row.querySelector('.d').textContent = d.description ?? '';
+      if (d.plugin && this.onRemove) {
+        // two clicks to delete, so a slip of the mouse doesn't lose a plugin
+        const x = document.createElement('button');
+        x.className = 'add-remove';
+        x.textContent = '✕';
+        x.title = 'Delete this plugin';
+        x.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!x.classList.contains('armed')) { x.classList.add('armed'); x.textContent = 'delete?'; return; }
+          this.onRemove(d);
+          this.render();
+          this.input.focus();
+        });
+        row.append(x);
+      }
       row.addEventListener('pointerenter', () => this.setActive(i));
       row.addEventListener('click', () => this.pick(d));
       d._row = row;

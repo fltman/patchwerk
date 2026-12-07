@@ -12,10 +12,12 @@ import { PRESETS } from './presets.js';
 import { isImage } from './nodes/index.js';
 import { Chat } from './ai/chat.js';
 import { Outputs } from './ui/outputs.js';
+import { QuestOut } from './ui/quest.js';
 import { DJ } from './dj/dj.js';
 import { PictureMeter } from './dj/picture.js';
 import { DJPanel } from './ui/dj.js';
 import { DmxPanel } from './ui/dmx.js';
+import { PluginLibrary } from './ui/plugins.js';
 
 const $ = (id) => document.getElementById(id);
 const PATCH_KEY = 'patchwerk.patch.v1';
@@ -26,7 +28,9 @@ const editor = new Editor($('graph'), graph, menu);
 const renderer = new Renderer($('out'), graph);
 const transport = new Transport();
 const code = new CodePanel(graph, renderer, editor);
-window.patchwerk = { graph, editor, renderer, transport }; // handy in the console
+const plugins = new PluginLibrary();
+menu.extra = () => plugins.menuItems();
+window.patchwerk = { graph, editor, renderer, transport, plugins }; // handy in the console
 
 // ── toast & busy ────────────────────────────────────────
 let toastTimer;
@@ -45,6 +49,13 @@ function busy(text, progress) {
   }
 }
 editor.addEventListener('message', (e) => toast(e.detail.text));
+menu.onRemove = (d) => { plugins.remove(d.plugin.name); toast(`Deleted the plugin “${d.plugin.name}”`); };
+editor.addEventListener('save-plugin', (e) => {
+  const snap = graph.snapshotGroup(e.detail.gid);
+  if (!snap) return;
+  const replaced = plugins.save(snap);
+  toast(`${replaced ? 'Updated' : 'Saved'} the plugin “${snap.name}” — find it under My plugins in the add menu`);
+});
 const dj = new DJ({ graph, transport });
 renderer.meter = new PictureMeter(renderer.gl, (stats) => { dj.picture = stats; });
 const chat = new Chat({ graph, editor, renderer, transport, dj, toast });
@@ -88,7 +99,41 @@ $('open').onclick = () => $('open-file').click();
 $('open-file').onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
-  try { loadPatch(JSON.parse(await f.text())); toast(`Opened ${f.name}`); } catch (err) { toast(`Couldn't open that: ${err.message}`); }
+  try {
+    const text = await f.text();
+    if (isPluginFile(JSON.parse(text))) importPlugins(text, f.name);
+    else { loadPatch(JSON.parse(text)); toast(`Opened ${f.name}`); }
+  } catch (err) { toast(`Couldn't open that: ${err.message}`); }
+  e.target.value = '';
+};
+
+// ── plugin files ────────────────────────────────────────
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function importPlugins(text, from) {
+  const before = new Set(plugins.list().map((p) => p.name));
+  const n = plugins.importJSON(text);
+  if (!n) { toast(`No plugins in ${from}`); return; }
+  const fresh = plugins.list().filter((p) => !before.has(p.name)).length;
+  toast(`${n} plugin${n === 1 ? '' : 's'} from ${from}${fresh < n ? ` (${n - fresh} replaced one with the same name)` : ''} — under My plugins in the add menu`);
+}
+const isPluginFile = (json) => !!json && (json.patchwerkPlugins || (Array.isArray(json.nodes) && json.name && !json.version));
+$('plugins-save').onclick = () => {
+  const n = plugins.list().length;
+  if (!n) { toast('No plugins yet: group some nodes (⌘G) and press ⤓ on the group'); return; }
+  download(`patchwerk-plugins-${new Date().toISOString().slice(0, 10)}.json`, plugins.exportJSON());
+  toast(`Saved ${n} plugin${n === 1 ? '' : 's'}`);
+};
+$('plugins-load').onclick = () => $('plugins-file').click();
+$('plugins-file').onchange = async (e) => {
+  for (const f of e.target.files) {
+    try { importPlugins(await f.text(), f.name); } catch (err) { toast(`Couldn't read ${f.name}: ${err.message}`); }
+  }
   e.target.value = '';
 };
 
@@ -188,7 +233,7 @@ addEventListener('drop', (e) => {
   $('drop').classList.add('hidden');
   const f = [...e.dataTransfer.files][0];
   if (!f) return;
-  if (f.name.endsWith('.json')) f.text().then((t) => loadPatch(JSON.parse(t)));
+  if (f.name.endsWith('.json')) f.text().then((t) => (isPluginFile(JSON.parse(t)) ? importPlugins(t, f.name) : loadPatch(JSON.parse(t))));
   else loadFile(f);
 });
 
@@ -307,6 +352,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'Space') { e.preventDefault(); transport.toggle(); }
   else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? graph.redo() : graph.undo(); }
   else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); editor.duplicateSelected(); }
+  else if (mod && e.key.toLowerCase() === 'g') { e.preventDefault(); e.shiftKey ? editor.ungroupSelected() : editor.groupSelected(); }
   else if (tab !== 'graph') return;
   else if (e.key === 'Tab') { e.preventDefault(); editor.openAdd(editor.pointer.x, editor.pointer.y); }
   else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); editor.deleteSelected(); }
@@ -345,12 +391,22 @@ function step(now, time, playing, wallDt, everyThumb = false) {
   frames++;
   if (now - fpsAt > 500) { $('fps').textContent = `${Math.round((frames * 1000) / (now - fpsAt))} fps · ${graph.nodes.size} nodes`; frames = 0; fpsAt = now; }
 }
-function loop(now) {
+function frame(now) {
   const wallDt = Math.min(0.1, (now - last) / 1000);
   last = now;
   step(now, transport.time, transport.playing, wallDt);
+}
+function loop(now) {
+  if (!document.hidden) frame(now);
   requestAnimationFrame(loop);
 }
+
+// A hidden tab gets no animation frames. Someone may still be watching (the headset
+// tab opened next to this one, Syphon, NDI), so then a worker's clock keeps it drawing.
+const ticker = new Worker(new URL('./engine/ticker.js', import.meta.url));
+const watched = () => !!renderer.tap || !!window.patchwerk.quest?.watching;
+ticker.onmessage = () => { if (document.hidden && watched()) frame(performance.now()); };
+document.addEventListener('visibilitychange', () => ticker.postMessage(document.hidden));
 
 window.patchwerk.loadTrackUrl = (url, name) => useTrack(name ?? decodeURIComponent(url.split('/').pop()), () => fetch(url).then((r) => r.arrayBuffer()), false);
 
@@ -379,6 +435,7 @@ try { saved = JSON.parse(localStorage.getItem(PATCH_KEY)); } catch { /* ignore *
 loadPatch(saved?.nodes?.length ? saved : structuredClone(PRESETS[0].patch));
 if (!CAPTURE) {
   window.patchwerk.outputs = new Outputs({ renderer, toast });
+  window.patchwerk.quest = new QuestOut({ canvas: $('out'), transport, toast });
   requestAnimationFrame(loop);
 }
 const last_ = CAPTURE ? null : await loadTrack().catch(() => null);

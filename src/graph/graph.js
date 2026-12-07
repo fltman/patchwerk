@@ -1,5 +1,9 @@
-// The patch: nodes, cables between ports, and undo history.
-// Emits 'change' events with detail.kind: 'structure' | 'param' | 'move' | 'load' | 'rig'.
+// The patch: nodes, cables between ports, groups, and undo history.
+// Emits 'change' events with detail.kind: 'structure' | 'param' | 'move' | 'load' | 'rig' | 'group'.
+//
+// A group is only a way of showing nodes: its members stay ordinary nodes (node.group = its id),
+// so the engine never sees groups. Collapsed, the editor draws the members as one box whose
+// jacks are the members' ports that cables cross, plus the params listed in `exposed`.
 import { defFor, getDef, inputPorts, outputPorts, DEFAULT_CODE } from '../nodes/index.js';
 
 export class Graph extends EventTarget {
@@ -8,6 +12,7 @@ export class Graph extends EventTarget {
     this.nodes = new Map();
     this.links = new Map();
     this.rig = null; // the moves a live DJ may play on this patch (src/dj/rig.js)
+    this.groups = new Map(); // id → { id, title, open, exposed: [{ node, param }] }
     this.nextId = 1;
     this._order = null;
     this.history = [];
@@ -22,6 +27,7 @@ export class Graph extends EventTarget {
     const id = init.id ?? `n${this.nextId++}`;
     const node = { id, type, x, y, params: {}, depth: {} };
     if (type === 'glsl') node.code = init.code ?? DEFAULT_CODE;
+    if (init.group && this.groups.has(init.group)) node.group = init.group;
     for (const p of this.def(node).params ?? []) node.params[p.name] = p.default;
     Object.assign(node.params, init.params);
     Object.assign(node.depth, init.depth);
@@ -32,8 +38,118 @@ export class Graph extends EventTarget {
 
   removeNode(id) {
     for (const l of [...this.links.values()]) if (l.from === id || l.to === id) this.links.delete(l.id);
+    const gid = this.nodes.get(id)?.group;
     this.nodes.delete(id);
+    if (gid) this.pruneGroup(gid);
     this.changed('structure');
+  }
+
+  // ── groups ──────────────────────────────────────────────
+  members(gid) { return [...this.nodes.values()].filter((n) => n.group === gid); }
+
+  // Puts nodes (not the Output) in a new group, collapsed. Returns the group, or null.
+  group(ids, title = 'Group', { open = false, exposed = [] } = {}) {
+    const nodes = ids.map((id) => this.nodes.get(id)).filter((n) => n && n.type !== 'output');
+    if (!nodes.length) return null;
+    const touched = new Set(nodes.map((n) => n.group).filter(Boolean));
+    const id = `g${this.nextId++}`;
+    for (const n of nodes) n.group = id;
+    const g = { id, title, open, exposed: exposed.filter((e) => nodes.some((n) => n.id === e.node)) };
+    this.groups.set(id, g);
+    for (const old of touched) this.pruneGroup(old);
+    this.changed('group');
+    return g;
+  }
+
+  ungroup(gid) {
+    for (const n of this.members(gid)) delete n.group;
+    this.groups.delete(gid);
+    this.changed('group');
+  }
+
+  setGroup(gid, patch) {
+    const g = this.groups.get(gid);
+    if (!g) return;
+    Object.assign(g, patch);
+    this.changed('group');
+  }
+
+  // Shows (or hides) a member's param on the collapsed box.
+  toggleExposed(gid, node, param) {
+    const g = this.groups.get(gid);
+    if (!g) return;
+    const i = g.exposed.findIndex((e) => e.node === node && e.param === param);
+    if (i >= 0) g.exposed.splice(i, 1);
+    else g.exposed.push({ node, param });
+    this.changed('group');
+  }
+
+  pruneGroup(gid) {
+    const g = this.groups.get(gid);
+    if (!g) return;
+    const left = new Set(this.members(gid).map((n) => n.id));
+    if (!left.size) this.groups.delete(gid);
+    else g.exposed = g.exposed.filter((e) => left.has(e.node));
+  }
+
+  // The ports of a group that face the rest of the patch:
+  //  inputs — member inputs fed from outside, and the empty image inputs of members that
+  //  get no picture yet (so a mixer's spare inputs stay hidden);
+  //  outputs — member outputs that leave the group, and outputs no member uses
+  //  (control outputs only when the group has no picture to give).
+  boundary(gid) {
+    const ids = new Set(this.members(gid).map((n) => n.id));
+    const inputs = [], outputs = [];
+    const fedInside = (id, port) => { const l = this.linkInto(id, port); return l && ids.has(l.from); };
+    const usedInside = (id, port) => [...this.links.values()].some((l) => l.from === id && l.fromPort === port && ids.has(l.to));
+    const leaves = (id, port) => [...this.links.values()].some((l) => l.from === id && l.fromPort === port && !ids.has(l.to));
+    for (const id of ids) {
+      const def = this.def(this.nodes.get(id));
+      const ports = inputPorts(def);
+      const fed = ports.some((p) => p.kind === 'image' && this.linkInto(id, p.name));
+      for (const p of ports) {
+        const l = this.linkInto(id, p.name);
+        if (l ? !ids.has(l.from) : p.kind === 'image' && !fed) inputs.push({ node: id, ...p });
+      }
+      for (const p of outputPorts(def)) if (leaves(id, p.name) || !usedInside(id, p.name)) outputs.push({ node: id, ...p });
+    }
+    const hasImage = outputs.some((o) => o.kind === 'image');
+    return {
+      inputs: inputs.filter((p) => !fedInside(p.node, p.name)),
+      outputs: outputs.filter((o) => o.kind === 'image' || !hasImage || leaves(o.node, o.name)),
+    };
+  }
+
+  // A group as a reusable plugin: its nodes and inner cables, ids kept, positions relative.
+  snapshotGroup(gid) {
+    const g = this.groups.get(gid);
+    const nodes = this.members(gid);
+    if (!g || !nodes.length) return null;
+    const ids = new Set(nodes.map((n) => n.id));
+    const x0 = Math.min(...nodes.map((n) => n.x)), y0 = Math.min(...nodes.map((n) => n.y));
+    return {
+      name: g.title,
+      nodes: nodes.map((n) => {
+        const { group, ...rest } = n;
+        return { ...rest, x: n.x - x0, y: n.y - y0, params: { ...n.params }, depth: { ...n.depth } };
+      }),
+      links: [...this.links.values()].filter((l) => ids.has(l.from) && ids.has(l.to)).map((l) => ({ ...l })),
+      exposed: g.exposed.map((e) => ({ ...e })),
+    };
+  }
+
+  // Places a plugin at (x, y) as a new collapsed group with fresh ids. Returns the group.
+  insertPlugin(plugin, x, y) {
+    const map = new Map();
+    for (const n of plugin.nodes) {
+      if (!getDef(n.type)) continue;
+      const node = this.addNode(n.type, x + n.x, y + n.y, { params: n.params, depth: n.depth, code: n.code });
+      map.set(n.id, node.id);
+    }
+    if (!map.size) return null;
+    for (const l of plugin.links) if (map.has(l.from) && map.has(l.to)) this.connect(map.get(l.from), l.fromPort, map.get(l.to), l.toPort);
+    const exposed = (plugin.exposed ?? []).filter((e) => map.has(e.node)).map((e) => ({ node: map.get(e.node), param: e.param }));
+    return this.group([...map.values()], plugin.name, { exposed });
   }
 
   // After a GLSL node's code changes its ports may differ: drop cables to ports that vanished.
@@ -182,6 +298,7 @@ export class Graph extends EventTarget {
       version: 1,
       nodes: [...this.nodes.values()].map((n) => ({ ...n, params: { ...n.params }, depth: { ...n.depth } })),
       links: [...this.links.values()].map((l) => ({ ...l })),
+      ...(this.groups.size ? { groups: [...this.groups.values()].map((g) => ({ ...g, exposed: g.exposed.map((e) => ({ ...e })) })) } : {}),
       ...(this.rig ? { rig: this.rig } : {}),
     };
   }
@@ -189,13 +306,18 @@ export class Graph extends EventTarget {
   load(json) {
     this.nodes.clear();
     this.links.clear();
+    this.groups.clear();
     this.rig = json.rig ?? null;
+    for (const g of json.groups ?? []) {
+      this.groups.set(g.id, { id: g.id, title: g.title ?? 'Group', open: !!g.open, exposed: (g.exposed ?? []).map((e) => ({ ...e })) });
+    }
     let max = 0;
     const num = (id) => Number(String(id).slice(1)) || 0;
     for (const n of json.nodes ?? []) {
       if (!getDef(n.type)) continue;
       const node = { id: n.id, type: n.type, x: n.x ?? 0, y: n.y ?? 0, params: {}, depth: { ...n.depth } };
       if (n.type === 'glsl') node.code = n.code ?? DEFAULT_CODE;
+      if (n.group && this.groups.has(n.group)) node.group = n.group;
       for (const p of this.def(node).params ?? []) node.params[p.name] = p.default;
       Object.assign(node.params, n.params);
       this.nodes.set(node.id, node);
@@ -207,6 +329,8 @@ export class Graph extends EventTarget {
       if (this.portKind(l.from, l.fromPort, 'out') !== this.portKind(l.to, l.toPort, 'in')) continue;
       this.links.set(l.id, { id: l.id, from: l.from, fromPort: l.fromPort, to: l.to, toPort: l.toPort });
     }
+    for (const g of this.groups.values()) max = Math.max(max, num(g.id));
+    for (const gid of [...this.groups.keys()]) this.pruneGroup(gid);
     this.nextId = max + 1;
     this.changed('load');
   }

@@ -159,6 +159,14 @@ vec4 render(vec2 uv) {
       { name: 'mode', label: 'Mode', type: 'select', options: ['Cut', 'Fade', 'Slide'], default: 0 },
       { name: 'count', label: 'Inputs', type: 'select', options: ['2', '3', '4'], default: 2 },
     ],
+    // the inputs on screen right now, so whatever feeds the others isn't drawn
+    routes(p) {
+      const n = (p.count | 0) + 2, names = ['a', 'b', 'c', 'd'];
+      const idx = Math.min(3, Math.max(0, p.index));
+      if ((p.mode | 0) === 0) return [names[Math.floor(idx + 0.5) % n]];
+      const i0 = Math.floor(idx);
+      return idx === i0 ? [names[i0 % n]] : [names[i0 % n], names[(i0 + 1) % n]];
+    },
     glsl: `
 // sample every input (keeps texture derivatives well-defined), return input i
 vec4 pick(float i, vec2 uv) {

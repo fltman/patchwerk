@@ -26,6 +26,10 @@
     <button id="save" class="btn" title="Download this patch as JSON">Save</button>
     <button id="open" class="btn" title="Open a patch JSON">Open</button>
     <input id="open-file" type="file" accept=".json,application/json" hidden>
+    <span class="tool-sep"></span>
+    <button id="plugins-save" class="btn" title="Download all your plugins as one file">Save plugins</button>
+    <button id="plugins-load" class="btn" title="Add the plugins in a file to My plugins">Load plugins</button>
+    <input id="plugins-file" type="file" accept=".json,application/json" multiple hidden>
   </header>
 
   <main>
@@ -118,11 +122,21 @@
             <option value="1920x1080">1920 × 1080</option>
             <option value="1080x1080">1080 × 1080</option>
             <option value="1080x1920">1080 × 1920</option>
+            <option value="2048x1024">2048 × 1024 · 360°</option>
+            <option value="3840x1920">3840 × 1920 · 360°</option>
           </select>
         </label>
         <label class="check"><input type="checkbox" id="thumbs" checked> Node previews</label>
         <span id="outputs" class="outputs hidden"></span>
+        <span class="outputs"><label class="check" title="Watch the picture around you in a Meta Quest or another WebXR headset"><input type="checkbox" id="quest-on"> Quest</label></span>
         <span id="fps" class="fps"></span>
+      </div>
+      <div id="quest" class="quest hidden">
+        <span>In the headset’s browser, open <a id="quest-url" target="_blank" rel="noopener"></a></span>
+        <label class="field">View
+          <select id="quest-projection"></select>
+        </label>
+        <span class="quest-meta"><span id="quest-viewers"></span><span id="quest-note"></span></span>
       </div>
 
       <details class="help">
