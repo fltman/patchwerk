@@ -113,6 +113,11 @@ few per frame and take turns, so a rack full of folded scenes stays fast; when
 a node skips frames, its integrated phases and trails catch up when it is next
 drawn. Unused inputs keep their last picture, so `glsl` may still sample them.
 
+Previews are off until a node's ◉ (or *All previews*) asks for one. Shaders
+compile in the background (`KHR_parallel_shader_compile`) from the moment a
+node is in the patch; until its program is ready a node is skipped, so a big
+shader never freezes the picture.
+
 ## Particle nodes (`src/nodes/particles.js`, engine in `src/engine/particles.js`)
 
 A generator with `particles: { sim, look }` instead of `glsl`. Each particle is one

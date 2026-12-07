@@ -136,8 +136,16 @@ main { flex: 1; display: flex; min-height: 0; }
 .meter { width: 54px; height: 5px; background: #121317; border-radius: 3px; overflow: hidden; flex-shrink: 0; }
 .meter-fill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #a35f00, var(--float)); }
 
-.thumb { display: block; width: calc(100% - 16px); margin: 5px 8px 2px; aspect-ratio: var(--aspect); background: #000; border-radius: 3px; border: 1px solid #2c3038; }
-.thumbs-off .thumb { display: none; }
+.thumb { width: calc(100% - 16px); margin: 5px 8px 2px; aspect-ratio: var(--aspect); background: #000; border-radius: 3px; border: 1px solid #2c3038; }
+.thumb { display: none; } /* until the node's ◉, or All previews, asks for it */
+.node.previewing .thumb, .previews-all .thumb { display: block; }
+.preview-btn {
+  flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; cursor: pointer;
+  background: rgba(0, 0, 0, 0.28); color: rgba(255, 255, 255, 0.45); font-size: 10px; line-height: 18px;
+}
+.preview-btn:hover { background: rgba(0, 0, 0, 0.5); color: #fff; }
+.node.previewing > .node-head .preview-btn, .previews-all .preview-btn,
+.group-node.previewing .node-head .group-btn:first-of-type, .previews-all .group-node .node-head .group-btn:first-of-type { color: #fff; text-shadow: 0 0 6px rgba(255, 255, 255, 0.7); }
 .zoomed-out .thumb { visibility: hidden; }
 .node-error { display: none; white-space: pre-wrap; color: #ff8a8a; font: 11px/1.35 ui-monospace, Menlo, monospace; padding: 4px 10px 7px; border-top: 1px solid #4a2a2a; }
 .has-error .node-error { display: block; }

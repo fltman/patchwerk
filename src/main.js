@@ -312,7 +312,11 @@ function setResolution(value) {
 $('resolution').value = localStorage.getItem('patchwerk.res') || '1280x720';
 setResolution($('resolution').value);
 $('resolution').onchange = (e) => setResolution(e.target.value);
-$('thumbs').onchange = (e) => { editor.thumbsOn = e.target.checked; $('graph').classList.toggle('thumbs-off', !e.target.checked); };
+// previews are off until a node's ◉ asks for one; this box shows them all (and is remembered)
+const PREVIEW_KEY = 'patchwerk.previews.all';
+const setPreviewAll = (on) => { editor.previewAll = on; $('thumbs').checked = on; editor.syncPreviews(); };
+$('thumbs').onchange = (e) => { setPreviewAll(e.target.checked); try { localStorage.setItem(PREVIEW_KEY, e.target.checked ? '1' : '0'); } catch { /* private mode */ } };
+setPreviewAll((() => { try { return localStorage.getItem(PREVIEW_KEY) === '1'; } catch { return false; } })());
 
 $('fullscreen').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('preview').requestFullscreen());
 $('preview').addEventListener('dblclick', () => $('fullscreen').click());
@@ -375,7 +379,7 @@ function step(now, time, playing, wallDt, everyThumb = false) {
   renderer.frame({
     time, dt: playing ? wallDt : 0, wallDt, playing,
     reader: transport.reader, mono: transport.mono, sampleRate: transport.buffer?.sampleRate ?? 44100,
-    visible: editor.thumbsOn ? visibleImage : [], thumbs,
+    visible: visibleImage.filter((id) => editor.previewing(id)), thumbs,
   });
   dmx.frame();
   editor.tick(renderer, visible);

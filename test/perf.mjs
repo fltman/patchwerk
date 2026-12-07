@@ -28,6 +28,7 @@ try {
         const gl = renderer.gl;
         const px = new Uint8Array(4);
         const visible = editor.visibleNodes();
+        editor.previewAll = true; // measure what every preview costs
         const thumbs = editor.thumbTargets(visible.filter((id) => { const d = graph.def(graph.nodes.get(id)); return typeof d.glsl === 'string' || !!d.particles; }));
         const run = (withThumbs) => {
           const t0 = performance.now();
@@ -38,7 +39,9 @@ try {
           return (performance.now() - t0) / 40;
         };
         run(false);
-        return { plain: run(false), thumbs: run(true), nodes: graph.nodes.size };
+        const out = { plain: run(false), thumbs: run(true), nodes: graph.nodes.size };
+        editor.previewAll = false;
+        return out;
       });
       console.log(`${res.padEnd(10)} ${names[i].padEnd(18)} ${String(ms.nodes).padStart(2)} nodes  ${ms.plain.toFixed(2).padStart(6)} ms/frame  (${ms.thumbs.toFixed(2)} ms with node previews)`);
     }

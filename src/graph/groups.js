@@ -80,11 +80,13 @@ export class GroupLayer {
     const title = el('span', 'title', grp.title);
     title.title = 'Double-click to rename';
     head.append(title, el('span', 'badge', 'GROUP'),
+      this.button('◉', 'Show a live preview on the group', () => { g.setGroup(grp.id, { preview: !grp.preview }); g.commit(); }),
       this.button('▸', 'Open the group', () => { g.setGroup(grp.id, { open: true }); g.commit(); }),
       this.button('⤓', 'Save as a plugin (it appears under My plugins in the add menu)', () => ed.dispatchEvent(new CustomEvent('save-plugin', { detail: { gid: grp.id } }))));
     root.append(head);
     const body = el('div', 'node-body');
     root.append(body);
+    root.classList.toggle('previewing', !!grp.preview);
     const v = { el: root, group: grp, head, title, params: new Map(), selects: new Map(), outputs: new Map(), thumb: null, thumbNode: null, members };
 
     const label = (nodeId, text) => {
@@ -276,6 +278,11 @@ export class GroupLayer {
       out.push(v.thumbNode);
     }
     return out;
+  }
+
+  previewFor(nodeId) {
+    for (const v of this.collapsed) if (v.thumbNode === nodeId) return !!v.group.preview;
+    return false;
   }
 
   thumbFor(nodeId) {

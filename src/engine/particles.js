@@ -5,7 +5,7 @@
 // texel, no geometry. See "Particle nodes" in src/nodes/CONTRACT.md.
 import { PRELUDE, FRAGMENT_IO } from './prelude.js';
 import { uniformDecls } from './compose.js';
-import { createProgram } from './gl.js';
+import { createProgram, startProgram, programReady, finishProgram } from './gl.js';
 
 // The prelude minus the fragment-stage lines, plus helpers for moving things in 3D.
 const LIB = `${PRELUDE.replace(FRAGMENT_IO, '')}
@@ -158,21 +158,26 @@ function stateTex(gl, side) {
 }
 
 export class Particles {
-  constructor(gl, quad) {
+  constructor(gl, quad, parallel = null) {
     this.gl = gl;
     this.quad = quad;
+    this.parallel = parallel;
     this.points = gl.createVertexArray(); // no attributes: the vertex shader reads gl_VertexID
     this.fade = createProgram(gl, VERTEX_PASS, FADE);
     this.programs = new Map();
   }
 
-  // { sim, draw } or { error, errors } with the stage in each message
+  // { sim, draw }, { error, errors }, or { pending: true } while the driver compiles (see Renderer.programFor)
   program(def) {
     let p = this.programs.get(def.type);
-    if (p) return p;
-    const src = composeParticles(def);
-    const sim = createProgram(this.gl, VERTEX_PASS, src.sim);
-    const draw = createProgram(this.gl, src.vert, src.frag);
+    if (!p) {
+      const src = composeParticles(def);
+      p = { jobs: [startProgram(this.gl, VERTEX_PASS, src.sim), startProgram(this.gl, src.vert, src.frag)] };
+      this.programs.set(def.type, p);
+    }
+    if (!p.jobs) return p;
+    if (!p.jobs.every((j) => programReady(this.gl, this.parallel, j))) return { pending: true };
+    const [sim, draw] = p.jobs.map((j) => finishProgram(this.gl, j));
     const errors = [
       ...(sim.errors ?? []).map((e) => ({ ...e, message: `simulation: ${e.message}` })),
       ...(draw.errors ?? []).map((e) => ({ ...e, message: `look: ${e.message}` })),

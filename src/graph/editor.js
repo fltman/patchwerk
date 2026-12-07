@@ -43,7 +43,7 @@ export class Editor extends EventTarget {
     this.linkViews = new Map();  // link id → view refs
     this.selected = new Set();
     this.pointer = { x: 200, y: 200 };
-    this.thumbsOn = true;
+    this.previewAll = false; // every node shows its preview, not just those switched on
 
     root.classList.add('graph');
     this.world = el('div', 'world');
@@ -60,6 +60,7 @@ export class Editor extends EventTarget {
       const k = e.detail.kind;
       if (k === 'load') this.rebuild();
       else if (k === 'structure' || k === 'group') this.sync();
+      else if (k === 'preview') this.syncPreviews();
     });
     this.bindEvents();
     this.rebuild();
@@ -173,6 +174,15 @@ export class Editor extends EventTarget {
 
     const head = el('div', 'node-head');
     head.append(el('span', 'title', def.title), el('span', 'badge', cat.badge));
+    if (isImage(def) && def.category !== 'output') {
+      // ◉ switches this node's live preview on; previews cost GPU time, so they are off until asked for
+      const eye = el('button', 'preview-btn', '◉');
+      eye.title = 'Show a live preview on this node';
+      eye.addEventListener('pointerdown', (e) => e.stopPropagation());
+      eye.addEventListener('click', (e) => { e.stopPropagation(); g.setPreview(node.id, !node.preview); g.commit(); });
+      head.append(eye);
+    }
+    root.classList.toggle('previewing', !!node.preview);
     root.append(head);
     const body = el('div', 'node-body');
     root.append(body);
@@ -685,9 +695,28 @@ export class Editor extends EventTarget {
     return out;
   }
 
+  // Whether a node's picture is shown on its box (or its folded group's box) right now.
+  previewing(id) {
+    if (this.previewAll) return true;
+    const v = this.views.get(id);
+    return v?.hidden ? this.groups.previewFor(id) : !!v?.node.preview;
+  }
+
+  // after a preview was switched on or off: boxes change height, so cables move
+  syncPreviews() {
+    for (const v of this.views.values()) v.el.classList.toggle('previewing', !!v.node.preview);
+    this.root.classList.toggle('previews-all', this.previewAll);
+    requestAnimationFrame(() => {
+      for (const v of this.views.values()) if (!v.hidden) { v.w = v.el.offsetWidth; v.h = v.el.offsetHeight; }
+      this.groups.measure();
+      this.groups.relayout();
+      this.updateCables();
+    });
+  }
+
   thumbTargets(visible) {
-    if (!this.thumbsOn || this.view.zoom < 0.35) return [];
-    return visible.map((id) => {
+    if (this.view.zoom < 0.35) return [];
+    return visible.filter((id) => this.previewing(id)).map((id) => {
       const v = this.views.get(id);
       const canvas = v?.hidden ? this.groups.thumbFor(id) : v?.thumb;
       return canvas ? { id, canvas } : null;

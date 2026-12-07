@@ -28,6 +28,7 @@ export class Graph extends EventTarget {
     const node = { id, type, x, y, params: {}, depth: {} };
     if (type === 'glsl') node.code = init.code ?? DEFAULT_CODE;
     if (init.group && this.groups.has(init.group)) node.group = init.group;
+    if (init.preview) node.preview = true;
     for (const p of this.def(node).params ?? []) node.params[p.name] = p.default;
     Object.assign(node.params, init.params);
     Object.assign(node.depth, init.depth);
@@ -72,6 +73,15 @@ export class Graph extends EventTarget {
     if (!g) return;
     Object.assign(g, patch);
     this.changed('group');
+  }
+
+  // A node's live preview on its box in the editor (a folded group's is on the group).
+  setPreview(id, on) {
+    const n = this.nodes.get(id);
+    if (!n) return;
+    if (on) n.preview = true;
+    else delete n.preview;
+    this.changed('preview');
   }
 
   // Shows (or hides) a member's param on the collapsed box.
@@ -309,7 +319,7 @@ export class Graph extends EventTarget {
     this.groups.clear();
     this.rig = json.rig ?? null;
     for (const g of json.groups ?? []) {
-      this.groups.set(g.id, { id: g.id, title: g.title ?? 'Group', open: !!g.open, exposed: (g.exposed ?? []).map((e) => ({ ...e })) });
+      this.groups.set(g.id, { id: g.id, title: g.title ?? 'Group', open: !!g.open, exposed: (g.exposed ?? []).map((e) => ({ ...e })), ...(g.preview ? { preview: true } : {}) });
     }
     let max = 0;
     const num = (id) => Number(String(id).slice(1)) || 0;
@@ -318,6 +328,7 @@ export class Graph extends EventTarget {
       const node = { id: n.id, type: n.type, x: n.x ?? 0, y: n.y ?? 0, params: {}, depth: { ...n.depth } };
       if (n.type === 'glsl') node.code = n.code ?? DEFAULT_CODE;
       if (n.group && this.groups.has(n.group)) node.group = n.group;
+      if (n.preview) node.preview = true;
       for (const p of this.def(node).params ?? []) node.params[p.name] = p.default;
       Object.assign(node.params, n.params);
       this.nodes.set(node.id, node);

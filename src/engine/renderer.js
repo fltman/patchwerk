@@ -2,13 +2,14 @@
 // pass per image node into its own framebuffer, then the Output to the canvas.
 import { composeFragment } from './compose.js';
 import { VERTEX } from './prelude.js';
-import { createContext, createProgram, createTarget, deleteTarget, createDataTexture, createQuad, hexToRgb } from './gl.js';
+import { createContext, createProgram, createTarget, deleteTarget, createDataTexture, createQuad, hexToRgb, startProgram, programReady, finishProgram } from './gl.js';
 import { CELL_MEAN, FrameTap } from './tap.js';
 import { Particles, SIDES } from './particles.js';
 import { isImage, isFloatParam, isPatchable } from '../nodes/index.js';
 
 export const DEFAULT_DEPTH = 0.5;
 const READ_MS = 20; // a little faster than DMX can send
+const PENDING = Object.freeze({ pending: true });
 const PREVIEW_BUDGET = 4; // previews (off the Output's path) drawn per frame; more take turns
 
 const BLIT = `#version 300 es
@@ -27,7 +28,8 @@ export class Renderer {
     this.floatOk = floatOk;
     this.quad = createQuad(gl);
     this.blit = createProgram(gl, VERTEX, BLIT);
-    this.particles = new Particles(gl, this.quad);
+    this.parallel = gl.getExtension('KHR_parallel_shader_compile'); // compile shaders off the main thread
+    this.particles = new Particles(gl, this.quad, this.parallel);
     this.programs = new Map();
     this.nodeState = new Map();
     this.cpuState = new Map();
@@ -92,6 +94,7 @@ export class Renderer {
       if (st.targets && !!(def?.feedback || def?.particles) !== st.targets.length > 1) this.freeTargets(st);
     }
     this.dirty = false;
+    this.prewarm();
   }
 
   link(id, port) { return this.inbound.get(`${id}:${port}`); }
@@ -145,14 +148,28 @@ export class Renderer {
     return st?.targets ? st.targets[st.ping].tex : this.black;
   }
 
+  // The node's program, or { pending: true } while the driver is still compiling it
+  // (only with KHR_parallel_shader_compile; without it this waits, as it always did).
   programFor(node, def) {
     const key = def.custom ? `glsl:${node.code}` : def.type;
     let p = this.programs.get(key);
-    if (!p) {
-      p = createProgram(this.gl, VERTEX, composeFragment(def));
-      this.programs.set(key, p);
+    if (!p) this.programs.set(key, (p = { job: startProgram(this.gl, VERTEX, composeFragment(def)) }));
+    if (p.job) {
+      if (!programReady(this.gl, this.parallel, p.job)) return PENDING;
+      this.programs.set(key, (p = finishProgram(this.gl, p.job)));
     }
     return p;
+  }
+
+  // Start compiling every image node's program as soon as it is in the patch, so a
+  // scene switched in later, or a node just added, doesn't freeze the picture.
+  prewarm() {
+    for (const node of this.graph.nodes.values()) {
+      const def = this.graph.def(node);
+      if (!isImage(def)) continue;
+      if (def.particles) this.particles.program(def);
+      else this.programFor(node, def);
+    }
   }
 
   // Slider value, or slider + cable × depth × range when patched (raw params take the cable as-is).
@@ -292,6 +309,10 @@ export class Renderer {
       const prog = parts ? this.particles.program(def) : this.programFor(node, def);
       if (prog.error) { this.errors.set(id, prog.errors); continue; }
       const st = this.stateFor(id);
+      if (prog.pending) { // still compiling: this node waits, the rest of the picture goes on
+        st.owedDt = (st.owedDt ?? 0) + f.dt; st.owedWall = (st.owedWall ?? 0) + f.wallDt;
+        continue;
+      }
       if (parts && !(this.floatOk && this.particles.ensure(st, SIDES[p.density | 0] ?? 256))) {
         this.errors.set(id, [{ line: 0, message: 'particles need float render targets, which this GPU/browser lacks' }]);
         continue;
@@ -453,7 +474,7 @@ export class Renderer {
     const per = cols * rows;
     if (!this.atlas) {
       this.atlas = document.createElement('canvas');
-      this.atlasCtx = this.atlas.getContext('2d', { willReadFrequently: true });
+      this.atlasCtx = this.atlas.getContext('2d'); // GPU-backed: a readback canvas would stall the GPU every time
     }
     if (this.atlas.width !== cols * tw || this.atlas.height !== rows * th) {
       this.atlas.width = cols * tw;

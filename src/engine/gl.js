@@ -13,6 +13,13 @@ export function createContext(canvas) {
 }
 
 export function createProgram(gl, vsSrc, fsSrc) {
+  return finishProgram(gl, startProgram(gl, vsSrc, fsSrc));
+}
+
+// Compiling and linking can take a long time (hundreds of ms for a big shader).
+// startProgram only hands the work to the driver; with KHR_parallel_shader_compile
+// it runs off the main thread, and programReady says when finishProgram won't wait.
+export function startProgram(gl, vsSrc, fsSrc) {
   const compile = (type, src) => {
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
@@ -21,17 +28,26 @@ export function createProgram(gl, vsSrc, fsSrc) {
   };
   const vs = compile(gl.VERTEX_SHADER, vsSrc);
   const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
-  for (const s of [vs, fs]) {
-    if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) continue;
-    const log = gl.getShaderInfoLog(s);
-    gl.deleteShader(vs); gl.deleteShader(fs);
-    return { error: log, errors: parseShaderLog(log) };
-  }
   const program = gl.createProgram();
   gl.attachShader(program, vs);
   gl.attachShader(program, fs);
   gl.bindAttribLocation(program, 0, 'a_pos');
   gl.linkProgram(program);
+  return { vs, fs, program };
+}
+
+export function programReady(gl, parallel, job) {
+  return !parallel || gl.getProgramParameter(job.program, parallel.COMPLETION_STATUS_KHR);
+}
+
+// → { program, uniforms } or { error, errors }
+export function finishProgram(gl, { vs, fs, program }) {
+  for (const s of [vs, fs]) {
+    if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) continue;
+    const log = gl.getShaderInfoLog(s);
+    gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(program);
+    return { error: log, errors: parseShaderLog(log) };
+  }
   gl.deleteShader(vs); gl.deleteShader(fs);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     const log = gl.getProgramInfoLog(program);

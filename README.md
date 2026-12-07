@@ -53,6 +53,10 @@ Chrome/Edge/Arc recommended.
   plugin, which then sits under *My plugins* in the add menu, ready to drop into any patch.
   <kbd>⇧⌘G</kbd> takes a group apart. Plugins live in this browser: **Save plugins** downloads
   them all as one file, **Load plugins** (or *Open*, or dropping the file) adds the ones in a file.
+- **Previews:** **◉** in a node's title bar (or on a folded group) shows its live picture
+  on the box. They are off until you ask, because each one costs GPU time; *All previews*
+  under the output turns them all on. Shaders compile in the background, so adding a node
+  or switching to a new scene doesn't freeze the picture.
 - **GLSL tab:** read the shader of any node, *Fork* it into a live-editable GLSL
   node, or write your own — `uniform float p_amount; // 0 1 0.5` in the code
   becomes a patchable slider.
