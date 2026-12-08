@@ -1,6 +1,7 @@
 // The live input. Soundwerk's page sends what it is playing to /api/live?role=source and this hands
 // it on to every Patchwerk page. A WebSocket ignores the browser's same-origin rule, so the check is
-// here: a sender must be a Soundwerk page, a listener one of ours. Nothing is kept or looked at.
+// here: a sender must be a Soundwerk or AI-DJ page, a listener one of ours. Nothing is looked at, and
+// only the source's latest text (the shape of its set) is kept, for a page that opens after it was sent.
 import { WebSocketServer } from 'ws';
 import { sameOrigin } from './outputs.mjs';
 
@@ -11,18 +12,22 @@ export function attachLive(server) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 16 });
   const pages = new Set();
   let source = null;
+  let said = null;     // the source's last text message, sent only when it changes
   const tell = (ws) => ws.send(JSON.stringify({ source: !!source }));
 
   const addSource = (ws) => {
     source?.close();   // the newest one wins
     source = ws;
+    said = null;
     ws.on('message', (data, binary) => {
       if (ws !== source) return;
+      if (!binary) said = data;
       for (const page of pages) if (page.bufferedAmount < BACKLOG) page.send(data, { binary });
     });
     ws.on('close', () => {
       if (ws !== source) return;
       source = null;
+      said = null;
       pages.forEach(tell);
     });
     pages.forEach(tell);
@@ -32,6 +37,7 @@ export function attachLive(server) {
     pages.add(ws);
     ws.on('close', () => pages.delete(ws));
     tell(ws);
+    if (said) ws.send(said, { binary: false });
   };
 
   server.on('upgrade', (req, socket, head) => {

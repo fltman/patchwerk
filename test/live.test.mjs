@@ -297,6 +297,29 @@ test('only a Soundwerk page may send, and only our own pages may listen', async 
   await close();
 });
 
+test('a page that opens late still gets the shape of the set, and not once the source has gone', async () => {
+  const { port, close } = await relay();
+  const source = await open(`ws://127.0.0.1:${port}/api/live?role=source`, 'http://localhost:8460');
+  assert.ok(source.ok, 'AI-DJ may send');
+  source.ws.send(JSON.stringify({ arc: [{ name: 'a', bars: 8 }], origin: 0 }));
+  source.ws.send(JSON.stringify({ arc: [{ name: 'b', bars: 4 }], origin: 2 }));
+  source.ws.send(Float32Array.from([1]));
+  await new Promise((r) => setTimeout(r, 50));
+  const late = await open(`ws://127.0.0.1:${port}/api/live`, `http://127.0.0.1:${port}`);
+  await until(() => late.inbox.length === 2);
+  assert.deepEqual(late.inbox[0], { source: true });
+  assert.equal(late.inbox[1].arc[0].name, 'b');
+  source.ws.close();
+  await until(() => late.inbox.length === 3);
+  const later = await open(`ws://127.0.0.1:${port}/api/live`, `http://127.0.0.1:${port}`);
+  await until(() => later.inbox.length === 1);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(later.inbox, [{ source: false }]);
+  late.ws.close();
+  later.ws.close();
+  await close();
+});
+
 test('the newest source wins', async () => {
   const { port, close } = await relay();
   const page = await open(`ws://127.0.0.1:${port}/api/live`, `http://127.0.0.1:${port}`);
