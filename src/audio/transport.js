@@ -40,13 +40,16 @@ export class Transport extends EventTarget {
     await this.setBuffer(buffer, name, onProgress);
   }
 
-  // The live source's clock takes over. Its own window plays the sound, so nothing is heard here.
-  goLive(live) {
-    if (this.live) return;
-    this.pause();
-    this.file = { buffer: this.buffer, mono: this.mono, reader: this.reader, name: this.name };
+  // A live source's clock takes over: Soundwerk, whose own window plays the sound, or an audio input,
+  // which is in the room already. Either way nothing is heard here. One live source at a time.
+  goLive(live, name = 'Live source') {
+    if (this.live === live) return;
+    if (!this.live) {
+      this.pause();
+      this.file = { buffer: this.buffer, mono: this.mono, reader: this.reader, name: this.name };
+    }
     this.live = live;
-    Object.assign(this, { buffer: null, mono: live.samples, reader: live.reader, name: 'Soundwerk, live', playing: live.running });
+    Object.assign(this, { buffer: null, mono: live.samples, reader: live.reader, name, playing: live.running });
     this.emit();
   }
 

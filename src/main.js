@@ -5,6 +5,7 @@ import { AddMenu } from './graph/menu.js';
 import { Renderer } from './engine/renderer.js';
 import { Transport } from './audio/transport.js';
 import { LiveInput } from './audio/live.js';
+import { AudioInput } from './audio/input.js';
 import { renderDemoTrack } from './audio/demoTrack.js';
 import { CodePanel } from './ui/code.js';
 import { saveTrack, loadTrack } from './ui/storage.js';
@@ -179,39 +180,96 @@ const loadFile = (file) => useTrack(file.name, () => file.arrayBuffer(), true);
 
 $('play').onclick = () => transport.toggle();
 
-// ── live input: when Soundwerk sends, the pictures can follow it instead of the track ──
+// ── live input: when Soundwerk or AI-DJ sends, the pictures can follow it instead of the track ──
 const live = new LiveInput();
 window.patchwerk.live = live;
-let wantLive = false;   // stays on when Soundwerk goes away, so a reload over there picks up again
+let wantLive = false;   // stays on when the source goes away, so a reload over there picks up again
 function follow(on) {
-  if (on) transport.goLive(live.analysis);
-  else transport.leaveLive();
+  if (on) { stopInput(); transport.goLive(live.analysis); }
+  else if (transport.live === live.analysis) transport.leaveLive();
   showLive();
   drawOverview();
 }
 function showLive() {
   const b = $('live-btn');
-  const waiting = wantLive && !transport.live;
-  b.classList.toggle('on', !!transport.live);
+  const following = transport.live === live.analysis;
+  const waiting = wantLive && !following;
+  b.classList.toggle('on', following);
   b.classList.toggle('wait', waiting);
-  b.classList.toggle('ready', live.available && !transport.live);
-  b.title = transport.live ? 'Following Soundwerk. Click to go back to the track'
-    : waiting ? 'Waiting for Soundwerk: press ⇢ Patchwerk over there. Click to stop waiting'
-      : live.available ? 'Soundwerk is sending. Click to follow it'
-        : 'Follow what Soundwerk is playing instead of the track';
+  b.classList.toggle('ready', live.available && !following);
+  b.title = following ? 'Following the live source. Click to go back to the track'
+    : waiting ? 'Waiting for Soundwerk or AI-DJ: press ⇢ Patchwerk over there. Click to stop waiting'
+      : live.available ? 'A live source is sending. Click to follow it'
+        : 'Follow what Soundwerk or AI-DJ is playing instead of the track';
 }
 $('live-btn').onclick = () => {
-  wantLive = !wantLive;
-  if (wantLive && !live.available) toast('Waiting for Soundwerk: press ⇢ Patchwerk over there');
+  wantLive = transport.live === live.analysis ? false : !wantLive || input.on;
+  if (wantLive && !live.available) toast('Waiting for Soundwerk or AI-DJ: press ⇢ Patchwerk over there');
   follow(wantLive && live.available);
 };
 live.addEventListener('change', () => transport.liveChanged());
 live.addEventListener('source', () => {
-  if (live.available && (wantLive || !transport.playing)) { wantLive = true; follow(true); toast('Following Soundwerk'); }
-  else if (live.available) { showLive(); toast('Soundwerk is sending: press ◉ Soundwerk to follow it'); }
-  else if (transport.live) { follow(false); toast('Soundwerk has gone'); }
+  if (live.available && (wantLive || (!transport.playing && !input.on))) { wantLive = true; follow(true); toast('Following the live source'); }
+  else if (live.available) { showLive(); toast('A live source is sending: press ◉ Live to follow it'); }
+  else if (transport.live === live.analysis) { follow(false); toast('The live source has gone'); }
   else showLive();
 });
+
+// ── audio input: a mic, a line in or a USB interface, with the tempo found by ear ──
+const input = new AudioInput(transport.ctx, transport.recordStream);
+window.patchwerk.input = input;
+function stopInput() {
+  if (!input.on) return;
+  input.stop();
+  if (transport.live && transport.live !== live.analysis) transport.leaveLive();
+  showInput();
+}
+async function startInput(deviceId) {
+  try {
+    await input.start(deviceId);
+  } catch (err) {
+    console.error(err);
+    toast(err.name === 'NotAllowedError' ? 'The browser wasn\'t allowed to listen: allow the microphone for this page and try again'
+      : err.name === 'NotFoundError' ? 'No audio input found: plug in a mic or an interface' : `Couldn't open the input: ${err.message}`);
+    showInput();
+    return;
+  }
+  wantLive = false;
+  transport.goLive(input.analysis, `${input.label}, live`);
+  showLive();
+  drawOverview();
+  showInput();
+  listDevices();
+  toast(`Listening to ${input.label}. The tempo settles in a few seconds; click the BPM on the one to set the bar`);
+}
+async function listDevices() {
+  const sel = $('input-device');
+  const list = await input.devices().catch(() => []);
+  sel.replaceChildren(...list.map((d) => Object.assign(document.createElement('option'), { value: d.id, textContent: d.label, selected: d.id === input.deviceId })));
+}
+function showInput() {
+  const b = $('input-btn');
+  b.classList.toggle('on', input.on);
+  b.title = input.on ? `Listening to ${input.label}. Click to go back to the track` : 'Listen to a mic, a line in or a USB audio interface instead of the track';
+  $('input-device').classList.toggle('hidden', !input.on);
+  $('bpm').title = input.on ? 'Click on the one: that beat starts the bar' : '';
+  $('bpm').classList.toggle('tap', input.on);
+}
+$('input-btn').onclick = () => {
+  if (!AudioInput.supported) { toast('This browser can\'t listen to an audio input here'); return; }
+  if (input.on) { stopInput(); if (wantLive && live.available) follow(true); return; }
+  startInput();
+};
+$('input-device').onchange = (e) => startInput(e.target.value);
+$('bpm').onclick = () => {
+  if (!input.on) return;
+  input.analysis.markDownbeat();
+  toast('That beat is the one');
+};
+input.addEventListener('change', () => transport.liveChanged());
+input.addEventListener('ended', () => { if (transport.live && transport.live !== live.analysis) transport.leaveLive(); showInput(); toast('The audio input has gone'); });
+navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (input.on) listDevices(); });
+showInput();
 $('load').onclick = () => $('load-file').click();
 $('load-file').onchange = (e) => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; };
 $('demo').onclick = loadDemo;

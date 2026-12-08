@@ -281,6 +281,9 @@ body.capture .graph-hint { display: none; }
 .btn.live-btn.ready { border-color: #7fd1a0; }
 .btn.live-btn.wait { border-color: #7fd1a0; animation: live-wait 0.9s ease-in-out infinite alternate; }
 .btn.live-btn.on { background: #7fd1a0; border-color: #7fd1a0; color: #10130c; }
+.sources { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; }
+.input-device { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 5px; padding: 4px 6px; color: inherit; }
+#bpm.tap { cursor: pointer; text-decoration: underline dotted; }
 @keyframes live-wait { to { background: color-mix(in srgb, #7fd1a0 28%, transparent); } }
 
 /* ── groups & plugins ────────────────────────────────── */

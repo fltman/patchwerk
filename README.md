@@ -22,11 +22,19 @@ Chrome/Edge/Arc recommended.
   hat onsets, five frequency bands, slow energy, a log spectrum. Without a file
   you get a built-in acid techno loop. The last track is remembered.
 - **Or Soundwerk goes in.** With [Soundwerk](https://github.com/fltman/soundwerk) running on
-  the same machine, press **◉ Soundwerk** here and **⇢ Patchwerk** there, and the pictures
+  the same machine, press **◉ Live** here and **⇢ Patchwerk** there, and the pictures
   follow the wall live, with no track and nothing to analyse: Soundwerk sends its Clock, its
   drum hits and the shape of its DJ set, and its sound for the bands and scopes. Every node and
   the DJ work as they do with a track. Patchwerk stays silent, since Soundwerk plays the sound,
-  so ● REC records the picture without it.
+  so ● REC records the picture without it. AI-DJ (port 8460) sends the same way, and **◉ Live**
+  follows whichever of the two is sending.
+- **Or the room goes in.** Press **🎙 Input** to listen to a mic, a line in or a USB audio
+  interface, and pick which one in the list beside it. Nothing tells Patchwerk the tempo here, so
+  it finds the tempo and the beat by ear. It settles within a few seconds of steady drums and keeps
+  the tempo through quiet passages. A mic can't tell which beat is the first of the bar, so click the
+  BPM on the one. Bands, drums, scopes and the DJ work as they do with a track. The sound isn't played
+  back, because a mic near the speakers would howl, but ● REC records it with the picture. The browser
+  asks once for permission to use the microphone.
 - **Patch.** Double-click the grid or press <kbd>Tab</kbd> to add a node. Drag
   from a jack to a jack. Green cables carry images, orange cables carry
   control signals (0..1) into any slider — or into a dropdown, so a Sequencer can

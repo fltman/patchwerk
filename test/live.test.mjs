@@ -181,6 +181,73 @@ test('the spectrogram can read back through the ring wherever it wraps', () => {
   assert.ok(f - 127 * 2 >= 0);
 });
 
+// ── by ear: a mic or a line in, with no Clock ───────────
+// the same groove at any tempo, starting `late` seconds in, with a snare on 2 and 4
+function groove(seconds, bpm, late = 0.13) {
+  const x = new Float32Array(seconds * SR), beat = (60 / bpm) * SR;
+  let seed = 777;
+  const noise = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return ((seed >>> 0) / 4294967296) * 2 - 1; };
+  for (let i = Math.round(late * SR); i < x.length; i++) {
+    const b = (i - late * SR) / beat, age = ((b % 1) * beat) / SR, off = (((b + 0.5) % 1) * beat) / SR;
+    x[i] = 0.15 * Math.sin((2 * Math.PI * 55 * i) / SR)
+      + 0.6 * Math.exp(-age / 0.09) * Math.sin(2 * Math.PI * (48 * age + 1.2 * (1 - Math.exp(-age / 0.04))))
+      + 0.14 * Math.exp(-off / 0.03) * noise()
+      + (Math.floor(b) % 2 ? 0.25 * Math.exp(-age / 0.08) * noise() : 0);
+  }
+  return x;
+}
+
+// what an audio input sends: tempo 0, nothing counted, a frame every 20 ms
+function listen(x, each) {
+  let now = 0;
+  const live = new LiveAnalysis({ clock: () => now });
+  for (let k = 0; (k + 1) * 0.02 * SR + FFT_SIZE < x.length; k++) {
+    const t = k * 0.02, end = Math.floor(t * SR) + FFT_SIZE;
+    const frame = new Float32Array(HEAD + FFT_SIZE);
+    frame.set([SR, 0, 0, 1, 0, 0, 0, 0]);
+    frame.set(x.subarray(end - FFT_SIZE, end), HEAD);
+    now = t;
+    live.push(frame);
+    each?.(live, end / SR);
+  }
+  return live;
+}
+
+test('with no Clock it hears the tempo and puts the beat on the kicks', () => {
+  for (const bpm of [96, 124, 140]) {
+    let worst = 0, last = -Infinity;
+    const live = listen(groove(16, bpm), (l, heardUpTo) => {
+      const p = l.beatAt(l.time);
+      assert.ok(p >= last - 1e-6, `${bpm}: went back from ${last} to ${p}`);
+      last = p;
+      if (heardUpTo < 8) return;
+      const truth = ((heardUpTo - 0.13) * bpm) / 60;
+      worst = Math.max(worst, Math.abs((((p - truth) % 1) + 1.5) % 1 - 0.5));
+    });
+    assert.ok(Math.abs(live.bpm - bpm) < 0.5, `${bpm} BPM heard as ${live.bpm.toFixed(2)}`);
+    assert.ok(worst < 0.06, `${bpm}: beat up to ${worst.toFixed(3)} of a beat off the kicks`);
+    assert.ok(live.clockless && live.analysis.live);
+  }
+});
+
+test('by ear it holds the tempo through silence, and the one is where you say it is', () => {
+  const x = groove(18, 124);
+  x.fill(0, 12 * SR);
+  const live = listen(x);
+  assert.ok(Math.abs(live.bpm - 124) < 0.5, `${live.bpm} after the music stopped`);
+  live.markDownbeat();
+  const f = live.reader.features(live.time);
+  assert.ok(Math.round(f.beatPos) % 4 === 0, `beat ${f.beatPos}`);
+  assert.ok(f.bar < 0.13 || f.bar > 0.87, `bar ${f.bar}`);
+});
+
+test('a source with a Clock never goes by ear', () => {
+  const live = feed(track(6));
+  assert.equal(live.clockless, false);
+  assert.equal(live.tempo, null);
+  assert.equal(live.bpm, BPM);
+});
+
 // ── the relay ───────────────────────────────────────────
 async function relay() {
   const server = createServer();

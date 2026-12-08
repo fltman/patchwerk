@@ -3,10 +3,13 @@
 // Soundwerk tells it what it knows for certain (the Clock, the drum hits, the shape of the DJ's set)
 // and sends its sound, which goes through the same band and spectrum maths as the offline analysis.
 // Normalising can't see the whole track, so it uses the same percentiles over a rolling window.
+// A source with no Clock (a mic, a line in) sends a tempo of 0, and then the tempo and the beat are
+// found by ear from the same sound: see tempo.js.
 import { BANDS, FFT_SIZE, SPEC_BINS, SPEC_MAX_HZ, SPEC_MIN_HZ, clamp01, percentile } from './analysis.js';
 import { createFFT } from './fft.js';
+import { Tempo } from './tempo.js';
 
-export const HEAD = 8;          // sampleRate, position, bpm, running, kicks, snares, hats, kinds
+export const HEAD = 8;          // sampleRate, position, bpm (0: find it by ear), running, kicks, snares, hats, kinds
 const HISTORY = 1024;           // frames kept: about 20 s at 50 a second
 const FRAME_RATE = 50;
 const RENORM = 25;              // frames between fresh percentiles
@@ -19,6 +22,7 @@ const LISTEN = [
   { name: 'snare', band: [1500, 5000], gap: 0.1 },
   { name: 'hat', band: [7000, 16000], gap: 0.06 },
 ];
+const ALL = [30, 8000];         // the broadband novelty the tempo is heard in, like the offline tempo
 const ONSET = 0.5;              // share of the recent loudest rise that counts as a hit
 const bandNames = Object.keys(BANDS);
 const mod = (x, n) => ((x % n) + n) % n;
@@ -55,8 +59,10 @@ export class LiveAnalysis {
     this.energy = ring();
     this.loudest = ring();      // the top of each frame's spectrum
     this.top = 0;
-    this.flux = Object.fromEntries(LISTEN.map(({ name }) => [name, ring()]));
-    this.fluxPeak = { kick: 1, snare: 1, hat: 1 };
+    this.flux = Object.fromEntries([...LISTEN.map(({ name }) => name), 'all'].map((name) => [name, ring()]));
+    this.fluxPeak = { kick: 1, snare: 1, hat: 1, all: 1 };
+    this.clockless = false;
+    this.tempo = null;          // made when a source comes with no Clock
     this.heardAt = { kick: -1, snare: -1, hat: -1 };
     this.band = null;
     this.analysis = {
@@ -84,6 +90,7 @@ export class LiveAnalysis {
     const bins = ([lo, hi]) => [Math.max(1, Math.round(lo / binHz)), Math.min(half - 1, Math.round(hi / binHz))];
     this.band = bandNames.map((k) => bins(BANDS[k]));
     this.listenBins = LISTEN.map((l) => bins(l.band));
+    this.allBins = bins(ALL);
     this.edges = Float64Array.from({ length: SPEC_BINS + 1 }, (_, b) => (SPEC_MIN_HZ * (SPEC_MAX_HZ / SPEC_MIN_HZ) ** (b / SPEC_BINS)) / binHz);
   }
 
@@ -91,17 +98,21 @@ export class LiveAnalysis {
   push(frame) {
     const [sampleRate, position, bpm, running, kicks, snares, hats, kinds] = frame;
     if (sampleRate !== this.sampleRate) this.setSampleRate(sampleRate);
-    const changed = !!running !== this.running || bpm !== this.bpm;
+    const byEar = this.clockless = !bpm;
+    let changed = !!running !== this.running || (!byEar && bpm !== this.bpm);
     if (!!running !== this.running) {
       if (running) this.since = this.clock();
       else { this.frozen = this.time; this.since = null; }
       this.running = !!running;
     }
-    this.bpm = this.analysis.bpm = bpm;
-    this.follow(position / 4);
+    if (!byEar) {
+      this.bpm = this.analysis.bpm = bpm;
+      this.follow(position / 4);
+    }
     this.count([kicks, snares, hats], kinds);
     this.samples.set(frame.subarray(HEAD, HEAD + FFT_SIZE));
     this.measure();
+    if (byEar) changed = this.byEar() || changed;
     this.frames++;
     return changed;
   }
@@ -112,6 +123,34 @@ export class LiveAnalysis {
     const t = this.time, off = beat - this.beatAt(t);
     if (!this.frames || !this.running || Math.abs(off) > JUMP) { this.anchorT = t; this.anchorBeat = beat; return; }
     this.anchorBeat = this.beatAt(t) + off * FOLLOW;
+    this.anchorT = t;
+  }
+
+  // No Clock: the tempo and where the beats fall come from the sound. The count of beats is kept
+  // and only its fraction follows what is heard, so the beat never jumps, only leans.
+  byEar() {
+    this.tempo ??= new Tempo(FRAME_RATE);
+    const at = this.index, { flux, fluxPeak } = this;
+    const heard = this.tempo.hear(flux.kick[at] / (fluxPeak.kick || 1) + 0.5 * flux.all[at] / (fluxPeak.all || 1));
+    if (!heard) return false;
+    const t = this.time, was = Math.round(this.bpm * 10);
+    this.anchorBeat = this.beatAt(t);
+    this.anchorT = t;
+    this.bpm = this.analysis.bpm = heard.bpm;
+    // a hit reaches the middle of the window half a window after it was played: the beat is a
+    // prediction, so it can be on time
+    const phase = heard.phase + (FFT_SIZE / 2 / this.sampleRate) / this.period;
+    this.follow(Math.round(this.anchorBeat - phase) + phase);
+    return Math.round(this.bpm * 10) !== was;
+  }
+
+  // "This beat is the one": the nearest beat becomes the start of a bar. Nobody can hear that from
+  // a mic for certain, so the person listening says so.
+  markDownbeat() {
+    const t = this.time, b = Math.round(this.beatAt(t));
+    let shift = -mod(b, 4);
+    if (shift < -2) shift += 4;
+    this.anchorBeat = this.beatAt(t) + shift;
     this.anchorT = t;
   }
 
@@ -201,13 +240,18 @@ export class LiveAnalysis {
         this.hits[name] = { t, strength: Math.min(1, strength) };
       }
     });
+    if (!this.clockless) return;   // only a source with no Clock needs it
+    const [lo, hi] = this.allBins;
+    let x = 0;
+    for (let k = lo; k <= hi; k++) x += Math.max(0, Math.log1p(100 * mag[k]) - Math.log1p(100 * prev[k]));
+    flux.all[at] = x / (hi - lo + 1);
   }
 
   renormalise() {
     const filled = this.frames < HISTORY ? this.index + 1 : HISTORY;
     const seen = (ring) => (filled < HISTORY ? ring.subarray(0, filled) : ring);
     for (const name of [...bandNames, 'level']) this.peak[name] = percentile(seen(this.raw[name]), 0.97) || 1;
-    for (const { name } of LISTEN) this.fluxPeak[name] = percentile(seen(this.flux[name]), 0.98) || 1;
+    for (const name of Object.keys(this.flux)) this.fluxPeak[name] = percentile(seen(this.flux[name]), 0.98) || 1;
     this.top = percentile(seen(this.loudest), 0.9);
   }
 

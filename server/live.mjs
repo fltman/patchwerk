@@ -4,7 +4,7 @@
 import { WebSocketServer } from 'ws';
 import { sameOrigin } from './outputs.mjs';
 
-const SENDERS = new Set((process.env.PATCHWERK_LIVE_ORIGINS ?? 'http://localhost:8280,http://127.0.0.1:8280').split(','));
+const SENDERS = new Set((process.env.PATCHWERK_LIVE_ORIGINS ?? 'http://localhost:8280,http://127.0.0.1:8280,http://localhost:8460,http://127.0.0.1:8460').split(','));
 const BACKLOG = 1 << 17; // bytes queued for a page: past this it misses a frame rather than falls behind
 
 export function attachLive(server) {
