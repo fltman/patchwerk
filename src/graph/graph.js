@@ -1,5 +1,5 @@
 // The patch: nodes, cables between ports, groups, and undo history.
-// Emits 'change' events with detail.kind: 'structure' | 'param' | 'move' | 'load' | 'rig' | 'group'.
+// Emits 'change' events with detail.kind: 'structure' | 'param' | 'move' | 'load' | 'rig' | 'group' | 'midi'.
 //
 // A group is only a way of showing nodes: its members stay ordinary nodes (node.group = its id),
 // so the engine never sees groups. Collapsed, the editor draws the members as one box whose
@@ -242,6 +242,19 @@ export class Graph extends EventTarget {
     this.changed('param');
   }
 
+  // MIDI learn: a knob, fader or pad on a controller moves this param (null forgets it).
+  // node.midi = { [param]: { type: 'cc' | 'note' | 'bend' | 'pressure', ch: 0..15, num: 0..127 } }
+  setMidi(id, name, map) {
+    const node = this.nodes.get(id);
+    if (!node) return;
+    if (map) node.midi = { ...node.midi, [name]: { type: map.type, ch: map.ch, num: map.num } };
+    else if (node.midi) {
+      delete node.midi[name];
+      if (!Object.keys(node.midi).length) delete node.midi;
+    }
+    this.changed('midi');
+  }
+
   setRig(rig) {
     this.rig = rig;
     this.changed('rig');
@@ -306,7 +319,10 @@ export class Graph extends EventTarget {
   toJSON() {
     return {
       version: 1,
-      nodes: [...this.nodes.values()].map((n) => ({ ...n, params: { ...n.params }, depth: { ...n.depth } })),
+      nodes: [...this.nodes.values()].map((n) => ({
+        ...n, params: { ...n.params }, depth: { ...n.depth },
+        ...(n.midi ? { midi: Object.fromEntries(Object.entries(n.midi).map(([k, m]) => [k, { ...m }])) } : {}),
+      })),
       links: [...this.links.values()].map((l) => ({ ...l })),
       ...(this.groups.size ? { groups: [...this.groups.values()].map((g) => ({ ...g, exposed: g.exposed.map((e) => ({ ...e })) })) } : {}),
       ...(this.rig ? { rig: this.rig } : {}),
@@ -331,6 +347,8 @@ export class Graph extends EventTarget {
       if (n.preview) node.preview = true;
       for (const p of this.def(node).params ?? []) node.params[p.name] = p.default;
       Object.assign(node.params, n.params);
+      const maps = Object.entries(n.midi ?? {}).filter(([k, m]) => k in node.params && m && ['cc', 'note', 'bend', 'pressure'].includes(m.type));
+      if (maps.length) node.midi = Object.fromEntries(maps.map(([k, m]) => [k, { type: m.type, ch: m.ch | 0, num: m.num | 0 }]));
       this.nodes.set(node.id, node);
       max = Math.max(max, num(node.id));
     }

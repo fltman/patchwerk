@@ -51,6 +51,7 @@ export class Renderer {
     this.snapWaiters = [];
     this.tap = null;
     this.meter = null;
+    this.midi = null; // src/midi/midi.js, for the MIDI modules
     this.dirty = true;
     graph.addEventListener('change', (e) => {
       if (e.detail.kind === 'structure' || e.detail.kind === 'load') this.dirty = true;
@@ -259,7 +260,7 @@ export class Renderer {
     const order = g.order();
     const spectrum = this.updateAudioTextures(f.reader, f.mono, f.sampleRate, f.time);
     const ctx = {
-      time: f.time, dt: f.dt, wallDt: f.wallDt, playing: f.playing, reader: f.reader, spectrum, dmx: this.dmx,
+      time: f.time, dt: f.dt, wallDt: f.wallDt, playing: f.playing, reader: f.reader, spectrum, dmx: this.dmx, midi: this.midi,
       beatPos: f.reader ? f.reader.beatPosition(f.time) : f.time * 2,
     };
 

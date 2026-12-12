@@ -16,6 +16,8 @@ const svg = (tag, cls) => {
   return e;
 };
 
+export const midiLabel = (m) => (m.type === 'cc' ? `CC${m.num}` : m.type === 'note' ? `N${m.num}` : m.type === 'bend' ? 'Bend' : 'Press');
+
 function fmt(p, v) {
   if (p.format) return p.format(v);
   if (p.step >= 1) return String(Math.round(v));
@@ -44,6 +46,7 @@ export class Editor extends EventTarget {
     this.selected = new Set();
     this.pointer = { x: 200, y: 200 };
     this.previewAll = false; // every node shows its preview, not just those switched on
+    this.midiLearning = null; // { id, param } while a slider waits for a MIDI control (src/ui/midi.js)
 
     root.classList.add('graph');
     this.world = el('div', 'world');
@@ -61,6 +64,7 @@ export class Editor extends EventTarget {
       if (k === 'load') this.rebuild();
       else if (k === 'structure' || k === 'group') this.sync();
       else if (k === 'preview') this.syncPreviews();
+      if (k === 'load' || k === 'structure' || k === 'group' || k === 'midi') this.showMidi();
     });
     this.bindEvents();
     this.rebuild();
@@ -250,6 +254,8 @@ export class Editor extends EventTarget {
         const sel = el('select', 'select');
         p.options.forEach((o, i) => sel.append(new Option(o, i)));
         sel.value = node.params[p.name];
+        sel.dataset.node = node.id;
+        sel.dataset.param = p.name;
         sel.addEventListener('change', () => { g.setParam(node.id, p.name, Number(sel.value)); g.commit(); });
         v.selects.set(p.name, sel);
         pin(row, p);
@@ -318,6 +324,7 @@ export class Editor extends EventTarget {
   makeSlider(node, p, isDepth = false) {
     const g = this.graph;
     const s = el('div', isDepth ? 'slider depth' : 'slider');
+    if (!isDepth) { s.dataset.node = node.id; s.dataset.param = p.name; } // MIDI learn finds it by these
     const fill = el('div', 'fill');
     const mod = el('div', 'mod');
     const label = el('span', 'slabel', p.label ?? p.name);
@@ -633,6 +640,9 @@ export class Editor extends EventTarget {
     });
     root.addEventListener('contextmenu', (e) => {
       e.preventDefault();
+      // right-click a slider or a dropdown: MIDI learn (src/ui/midi.js takes it from here)
+      const ctl = e.target.closest?.('[data-param]');
+      if (ctl) { this.dispatchEvent(new CustomEvent('midi-learn', { detail: { id: ctl.dataset.node, param: ctl.dataset.param } })); return; }
       if (!under(e).closest('.node')) this.openAdd(e.clientX, e.clientY);
     });
   }
@@ -790,5 +800,22 @@ export class Editor extends EventTarget {
     }
     for (const [name, f] of v.fields) if (f.value !== v.node.params[name]) f.value = v.node.params[name];
     for (const [name, sel] of v.selects) sel.value = String(v.node.params[name]);
+    this.groups.refresh(id);
+  }
+
+  // Marks the sliders and dropdowns a MIDI control moves, and the one waiting to learn.
+  showMidi() {
+    const learn = this.midiLearning;
+    for (const c of this.root.querySelectorAll('[data-param]')) {
+      const node = this.graph.nodes.get(c.dataset.node);
+      const m = node?.midi?.[c.dataset.param];
+      const learning = !!learn && learn.id === c.dataset.node && learn.param === c.dataset.param;
+      c.classList.toggle('midi-mapped', !!m);
+      c.classList.toggle('midi-learning', learning);
+      if (m) c.dataset.midi = midiLabel(m);
+      else delete c.dataset.midi;
+      c.title = learning ? 'Move a knob, a fader or a pad on your MIDI controller… (right-click again to stop)'
+        : m ? `Moved by MIDI ${midiLabel(m)}, channel ${m.ch + 1}. Right-click to forget it` : 'Right-click to move this with a MIDI controller';
+    }
   }
 }

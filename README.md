@@ -29,12 +29,37 @@ Chrome/Edge/Arc recommended.
   so ● REC records the picture without it. AI-DJ (port 8460) sends the same way, and **◉ Live**
   follows whichever of the two is sending.
 - **Or the room goes in.** Press **🎙 Input** to listen to a mic, a line in or a USB audio
-  interface, and pick which one in the list beside it. Nothing tells Patchwerk the tempo here, so
+  interface, and pick which one in the list beside it. The same list has **Sound of a tab or the
+  screen…**: share a tab (Spotify, YouTube, a DJ app in the browser) or the whole screen and tick
+  *Share audio*, and Patchwerk listens to that. Beside the list, pick which channels of a
+  multichannel interface to listen to (*Ch 3+4* for the mixer's send on inputs 3 and 4), and turn a
+  quiet line in up with the gain slider. Unless a MIDI clock is coming in (see below), nothing tells Patchwerk the tempo here, so
   it finds the tempo and the beat by ear. It settles within a few seconds of steady drums and keeps
   the tempo through quiet passages. A mic can't tell which beat is the first of the bar, so click the
   BPM on the one. Bands, drums, scopes and the DJ work as they do with a track. The sound isn't played
   back, because a mic near the speakers would howl, but ● REC records it with the picture. The browser
   asks once for permission to use the microphone.
+- **MIDI controllers.** Press **🎛 MIDI**, then **right-click any slider or dropdown** and move a
+  knob, a fader or a pad on a Launch Control XL, an APC, a keyboard or anything else that speaks MIDI.
+  From then on that control moves it, across the slider's whole range. A pad holds a slider at its
+  top while pressed (a flash, a strobe) and steps a dropdown to its next option. One control may move
+  several sliders; right-click a mapped slider to forget it. Mappings are saved with the patch, and
+  sliders pinned on a folded group can be mapped too, so a plugin can have its own knobs. Every MIDI
+  input is listened to at once, on every channel, so the templates of a Launch Control XL are banks
+  of their own. For cables, the **MIDI CC** and **MIDI Notes** modules put a control or a range of
+  keys and pads out as signals (gate, velocity, pitch, and a hit that decays); right-click one of
+  their sliders and move the control they should follow.
+- **A Launch Control XL lights up.** With one plugged in (mk1 or mk2), the knobs and buttons that
+  do something light: a knob green, brighter the higher its slider, or amber on a dropdown; a button
+  green on a slider and amber on a dropdown, at full while held. The pads a MIDI Notes module follows
+  light amber. While a slider waits to learn, everything still free blinks. Out of the box the lights
+  reach the template on screen (factory templates 1–8); **Light every template** in the MIDI panel
+  asks the browser for SysEx and then lights every template in the background. The lights go out
+  when the page closes. The Launch Control XL 3 speaks another protocol and is not lit.
+- **MIDI clock.** When a DAW, a drum machine or a DJ mixer sends a MIDI clock, 🎙 Input takes the
+  tempo and the beat from it instead of finding them by ear, and a Start puts the bar in place. Pick
+  **MIDI clock only** in the input list to follow the clock with no sound at all: the beat, the bar,
+  the Clock module and the DJ all run on it.
 - **Patch.** Double-click the grid or press <kbd>Tab</kbd> to add a node. Drag
   from a jack to a jack. Green cables carry images, orange cables carry
   control signals (0..1) into any slider — or into a dropdown, so a Sequencer can
@@ -93,6 +118,7 @@ pinch / ⌘-scroll zooms.
 | | |
 |---|---|
 | **Audio** | Track (14 outputs: level, five bands, kick, snare, hat, beat, downbeat, beat/bar phase, energy) · Band (any frequency range) · Clock (1/16 … 4-bar ramps) |
+| **MIDI** | MIDI CC (a knob, fader, pitch bend or pressure) · MIDI Notes (gate, velocity, pitch, hit) |
 | **Control** | Number · LFO (free or beat-synced) · Wander · Sequencer · Random (S&H) · Envelope · Smooth · Math · Map Range · Gate |
 | **Generators** | Solid · Noise · Gradient · Plasma · Voronoi · Stripes · Checker · Truchet · Polygon · Rings · Tunnel · Metaballs · 3D Shape · Lasers · Starfield · Sparks · Sun · Grid Floor · Scanner · Spectrum · Scope · Spectrogram · Ridges · Julia · Aurora · Lightning · Text |
 | **Particles** | Swarm · Flow Field · Dissolve · Morph · Galaxy · Bursts |
@@ -105,7 +131,11 @@ pinch / ⌘-scroll zooms.
 - `src/audio/` — offline analysis (`analysis.js`, in a worker), a reader that
   answers "what is the music doing at time t" (`features.js`), the transport and
   the demo track. Everything is a function of track time, so scrubbing is exact.
-  `live.js` is the same reader fed live from Soundwerk, through `server/live.mjs`.
+  `live.js` is the same reader fed live from Soundwerk, through `server/live.mjs`, or from
+  `input.js` (an audio input, a shared tab, or a MIDI clock).
+- `src/midi/` — Web MIDI in: `midi.js` keeps what the controllers send and reads the MIDI
+  clock, `learn.js` says what a mapped control does to a slider. `src/ui/midi.js` is the panel and
+  MIDI learn.
 - `src/graph/` — the patch model (topological order, no cycles, snapshot undo,
   groups), the DOM/SVG editor, groups in the editor (`groups.js`), the add-node menu.
   Groups are only a way of showing nodes, so the engine never sees them; `src/ui/plugins.js`
@@ -269,6 +299,7 @@ npm run perf            # frame cost per example on the real GPU
 npm run outputs         # Syphon + NDI end to end on the real GPU (macOS, Google Chrome)
 npm run dj              # the live DJ on the real GPU, with forced lateness and failures
 npm run live        # Soundwerk and Patchwerk together in real Chrome, muted
+npm run midi            # MIDI learn, the MIDI modules, a MIDI clock and the audio inputs, with a stand-in controller
 npm run quest           # the Quest output end to end in real Chrome: stream, projections, a stand-in for VR
 npm run dj-live         # the real decision model plays the example rig (a fraction of a cent)
 npm run dj-build        # the assistant builds a rig, the DJ plays it (about 8 cents)

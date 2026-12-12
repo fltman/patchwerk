@@ -128,6 +128,8 @@ export class GroupLayer {
         const sel = el('select', 'select');
         p.options.forEach((o, i) => sel.append(new Option(o, i)));
         sel.value = node.params[p.name];
+        sel.dataset.node = node.id;
+        sel.dataset.param = p.name;
         sel.addEventListener('change', () => { g.setParam(node.id, p.name, Number(sel.value)); g.commit(); });
         if (!p.fixed) row.append(jack('in', 'float', e.node, e.param));
         row.append(el('span', 'plabel', label(e.node, p.label ?? p.name)), sel);
@@ -184,7 +186,16 @@ export class GroupLayer {
     this.views.set(grp.id, v);
   }
 
-  button(text, tip, onClick) {
+  // A member's values changed from code (the DJ, a MIDI knob): show them on the folded boxes too.
+  refresh(nodeId) {
+    for (const v of this.views.values()) {
+      if (v.frame) continue;
+      for (const pv of v.params.values()) if (pv.node.id === nodeId) pv.show(pv.get());
+      for (const { sel, node, p } of v.selects.values()) if (node.id === nodeId) sel.value = String(node.params[p.name]);
+    }
+  }
+
+    button(text, tip, onClick) {
     const b = el('button', 'group-btn', text);
     b.title = tip;
     b.addEventListener('pointerdown', (e) => e.stopPropagation());

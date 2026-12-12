@@ -19,6 +19,7 @@
     "dj-build": "node test/dj.mjs --build",
     "dj-ears": "node test/ears.mjs",
     "dmx": "node test/dmx.mjs",
+    "midi": "node test/midi.mjs",
     "live": "node test/live.mjs",
     "quest": "node test/quest.mjs"
   },

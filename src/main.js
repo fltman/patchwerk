@@ -5,7 +5,7 @@ import { AddMenu } from './graph/menu.js';
 import { Renderer } from './engine/renderer.js';
 import { Transport } from './audio/transport.js';
 import { LiveInput } from './audio/live.js';
-import { AudioInput } from './audio/input.js';
+import { AudioInput, SCREEN, CLOCK, channelChoices } from './audio/input.js';
 import { renderDemoTrack } from './audio/demoTrack.js';
 import { CodePanel } from './ui/code.js';
 import { saveTrack, loadTrack } from './ui/storage.js';
@@ -18,6 +18,7 @@ import { DJ } from './dj/dj.js';
 import { PictureMeter } from './dj/picture.js';
 import { DJPanel } from './ui/dj.js';
 import { DmxPanel } from './ui/dmx.js';
+import { MidiPanel } from './ui/midi.js';
 import { PluginLibrary } from './ui/plugins.js';
 
 const $ = (id) => document.getElementById(id);
@@ -63,7 +64,9 @@ const chat = new Chat({ graph, editor, renderer, transport, dj, toast });
 document.getElementById('ai-btn').onclick = () => chat.toggle();
 const djPanel = new DJPanel({ dj, graph, chat, transport });
 const dmx = new DmxPanel({ renderer, graph, toast });
-Object.assign(window.patchwerk, { chat, dj, djPanel, dmx });
+const midi = new MidiPanel({ graph, editor, toast });
+renderer.midi = midi.midi;
+Object.assign(window.patchwerk, { chat, dj, djPanel, dmx, midi });
 
 // ── patch persistence ───────────────────────────────────
 function loadPatch(json) {
@@ -215,8 +218,10 @@ live.addEventListener('source', () => {
   else showLive();
 });
 
-// ── audio input: a mic, a line in or a USB interface, with the tempo found by ear ──
+// ── audio input: a mic, a line in, a USB interface, a tab's sound, or only a MIDI clock ──
+// With a MIDI clock coming in, the tempo and the beat come from it; with none, by ear.
 const input = new AudioInput(transport.ctx, transport.recordStream);
+input.clock = () => midi.midi.clock.state();
 window.patchwerk.input = input;
 function stopInput() {
   if (!input.on) return;
@@ -229,9 +234,13 @@ async function startInput(deviceId) {
     await input.start(deviceId);
   } catch (err) {
     console.error(err);
-    toast(err.name === 'NotAllowedError' ? 'The browser wasn\'t allowed to listen: allow the microphone for this page and try again'
-      : err.name === 'NotFoundError' ? 'No audio input found: plug in a mic or an interface' : `Couldn't open the input: ${err.message}`);
+    const screen = deviceId === SCREEN;
+    if (!(screen && err.name === 'NotAllowedError')) { // a closed share picker needs no word
+      toast(err.name === 'NotAllowedError' ? 'The browser wasn\'t allowed to listen: allow the microphone for this page and try again'
+        : err.name === 'NotFoundError' ? 'No audio input found: plug in a mic or an interface' : `Couldn't open the input: ${err.message}`);
+    }
     showInput();
+    listDevices();
     return;
   }
   wantLive = false;
@@ -240,36 +249,59 @@ async function startInput(deviceId) {
   drawOverview();
   showInput();
   listDevices();
-  toast(`Listening to ${input.label}. The tempo settles in a few seconds; click the BPM on the one to set the bar`);
+  const clock = midi.midi.clock.state();
+  toast(input.kind === 'clock' ? (clock ? `Following the MIDI clock at ${clock.bpm.toFixed(1)} BPM, with no sound` : 'Waiting for a MIDI clock: start the clock on the other side')
+    : clock ? `Listening to ${input.label}, on the beat of the MIDI clock`
+      : `Listening to ${input.label}. The tempo settles in a few seconds; click the BPM on the one to set the bar`);
 }
 async function listDevices() {
   const sel = $('input-device');
   const list = await input.devices().catch(() => []);
-  sel.replaceChildren(...list.map((d) => Object.assign(document.createElement('option'), { value: d.id, textContent: d.label, selected: d.id === input.deviceId })));
+  const opt = (value, label) => Object.assign(document.createElement('option'), { value, textContent: label, selected: value === input.deviceId });
+  const opts = list.map((d) => opt(d.id, d.label));
+  if (!list.length) opts.push(opt('', 'Default input'));
+  if (AudioInput.screenSupported) opts.push(opt(SCREEN, 'Sound of a tab or the screen…'));
+  opts.push(opt(CLOCK, 'MIDI clock only (no sound)'));
+  sel.replaceChildren(...opts);
+  const ch = $('input-channels');
+  ch.replaceChildren(...channelChoices(input.channelMax).map((c) => Object.assign(document.createElement('option'), { value: c.value, textContent: c.label, selected: c.value === input.channels })));
 }
 function showInput() {
   const b = $('input-btn');
   b.classList.toggle('on', input.on);
-  b.title = input.on ? `Listening to ${input.label}. Click to go back to the track` : 'Listen to a mic, a line in or a USB audio interface instead of the track';
-  $('input-device').classList.toggle('hidden', !input.on);
+  b.title = input.on ? `Listening to ${input.label}. Click to go back to the track` : 'Listen to a mic, a line in, a USB audio interface or the sound of a tab instead of the track';
+  const sound = input.on && input.kind !== 'clock';
+  $('input-channels').classList.toggle('hidden', !sound || input.channelMax < 2);
+  $('input-gain').classList.toggle('hidden', !sound);
+  $('input-gain').value = input.gainDb;
+  $('input-gain').title = `Input gain: ${input.gainDb > 0 ? '+' : ''}${input.gainDb} dB. Turn a quiet line in up until the level meter moves`;
   $('bpm').title = input.on ? 'Click on the one: that beat starts the bar' : '';
   $('bpm').classList.toggle('tap', input.on);
 }
 $('input-btn').onclick = () => {
   if (!AudioInput.supported) { toast('This browser can\'t listen to an audio input here'); return; }
   if (input.on) { stopInput(); if (wantLive && live.available) follow(true); return; }
-  startInput();
+  startInput($('input-device').value || input.deviceId);
 };
 $('input-device').onchange = (e) => startInput(e.target.value);
+$('input-channels').onchange = async (e) => {
+  try { await input.setChannels(e.target.value); } catch (err) { toast(`Couldn't open those channels: ${err.message}`); }
+  if (input.on && transport.live !== input.analysis) transport.goLive(input.analysis, `${input.label}, live`);
+  showInput();
+  listDevices();
+};
+$('input-gain').oninput = (e) => { input.setGain(Number(e.target.value)); showInput(); };
 $('bpm').onclick = () => {
   if (!input.on) return;
-  input.analysis.markDownbeat();
+  if (midi.midi.clock.state()) midi.midi.clock.markDownbeat();
+  else input.analysis.markDownbeat();
   toast('That beat is the one');
 };
 input.addEventListener('change', () => transport.liveChanged());
 input.addEventListener('ended', () => { if (transport.live && transport.live !== live.analysis) transport.leaveLive(); showInput(); toast('The audio input has gone'); });
-navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (input.on) listDevices(); });
+navigator.mediaDevices?.addEventListener?.('devicechange', () => listDevices());
 showInput();
+listDevices();
 $('load').onclick = () => $('load-file').click();
 $('load-file').onchange = (e) => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; };
 $('demo').onclick = loadDemo;
@@ -440,6 +472,7 @@ function step(now, time, playing, wallDt, everyThumb = false) {
     visible: visibleImage.filter((id) => editor.previewing(id)), thumbs,
   });
   dmx.frame();
+  midi.frame();
   editor.tick(renderer, visible);
   if (tab === 'code') code.tick();
 

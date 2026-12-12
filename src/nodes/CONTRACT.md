@@ -180,6 +180,12 @@ the mean of the part of the picture under it. Its `process` runs as well.
 A float param marked `raw: true` takes the cable value as-is (math nodes),
 instead of base + cable × depth × range.
 
+`ctx.midi` (src/midi/midi.js) is what the MIDI controllers have sent: `cc`, `vel`, `onAt`, `onVel`
+(16 channels × 128, indexed `channel * 128 + number`), `ccAny`, `bend`, `pressure` and `now()`. It
+is null when there is no MIDI. A node with `learn(message)` takes its source from MIDI learn: a
+right-click on one of its sliders waits for a control, and `learn` returns the params to set
+(see `src/nodes/midi.js`).
+
 ## Checking your work
 
 `npm run check:shaders` compiles every image node in headless Chromium and

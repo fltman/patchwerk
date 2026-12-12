@@ -1,5 +1,5 @@
-// Runs on the audio thread: mixes the input to mono, keeps the last window of it, and every 20 ms
-// sends that window to the page with a noise gate applied, so a quiet room reads as silence and
+// Runs on the audio thread: mixes the input to mono (all its channels, or the ones picked), keeps
+// the last window of it, and every 20 ms sends that window to the page with a noise gate applied, so a quiet room reads as silence and
 // not as music turned all the way up.
 const WINDOW = 2048;
 const FRAME_RATE = 50;
@@ -14,16 +14,28 @@ class InputTap extends AudioWorkletProcessor {
     this.gate = processorOptions.gate ?? 0.003;  // RMS that opens it, about -50 dBFS
     this.open = false;
     this.hold = 0;                               // frames it stays open after the sound drops
-    this.port.onmessage = (e) => { if ('gate' in e.data) this.gate = e.data.gate; };
+    this.channels = [];                          // which to mix, counted from 0; none: all of them
+    this.port.onmessage = (e) => {
+      if ('gate' in e.data) this.gate = e.data.gate;
+      if ('channels' in e.data) this.channels = e.data.channels;
+    };
   }
 
   process(inputs) {
-    const chans = inputs[0];
-    const n = chans[0]?.length ?? 128;
+    const all = inputs[0];
+    // nothing allocated on the audio thread unless the input or the pick changed
+    if (all.length !== this.width || this.channels !== this.pickedFrom) {
+      this.width = all.length;
+      this.pickedFrom = this.channels;
+      this.use = this.channels.filter((c) => c < all.length);
+    }
+    const use = this.use, k = use.length || all.length;
+    const n = all[0]?.length ?? 128;
     for (let i = 0; i < n; i++) {
       let s = 0;
-      for (const c of chans) s += c[i];
-      this.ring[this.at] = chans.length ? s / chans.length : 0;
+      if (use.length) for (let j = 0; j < use.length; j++) s += all[use[j]][i];
+      else for (let j = 0; j < all.length; j++) s += all[j][i];
+      this.ring[this.at] = k ? s / k : 0;
       this.at = (this.at + 1) % WINDOW;
     }
     this.due -= n;

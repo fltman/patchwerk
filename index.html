@@ -17,6 +17,7 @@
     <button id="ai-btn" class="btn ai" title="Describe what you want and let the assistant patch it (⌘K)">✦ AI</button>
     <button id="dj-btn" class="btn dj-toggle" title="Let a decision model perform this patch, live">◉ DJ</button>
     <button id="dmx-btn" class="btn dj-toggle" title="See the lights, and connect a USB DMX interface">✺ Lights</button>
+    <button id="midi-btn" class="btn dj-toggle" title="MIDI controllers: right-click any slider, then move a knob, a fader or a pad">🎛 MIDI</button>
     <div class="spacer"></div>
     <label class="field">Example
       <select id="examples"></select>
@@ -87,6 +88,27 @@
           <canvas id="dmx-map" title="All 512 DMX channels"></canvas>
         </div>
       </aside>
+      <aside id="midi" class="dj dmx midi hidden">
+        <div class="dj-head">
+          <span class="dj-title">🎛 MIDI</span>
+          <button id="midi-connect" class="btn small">Listen to MIDI</button>
+          <span id="midi-status" class="dj-status"></span>
+          <span class="spacer"></span>
+          <button id="midi-close" class="btn small" title="Close">✕</button>
+        </div>
+        <div class="dmx-body midi-body">
+          <p class="midi-hint"><b>Right-click any slider or dropdown</b>, then move a knob, a fader or a pad on the controller. From then on that control moves it. Right-click it again to forget it. One control can move several sliders.</p>
+          <p class="midi-hint">A pad holds a slider at the top while you press it, and steps a dropdown to the next option. For cables, add a <b>MIDI CC</b> or <b>MIDI Notes</b> module: right-click one of its sliders and move the control it should follow.</p>
+          <div id="midi-last" class="midi-last">Nothing received yet</div>
+          <div id="midi-clock" class="midi-last">No MIDI clock</div>
+          <div id="midi-lights-row" class="midi-row hidden">
+            <label class="check" title="Mapped knobs and buttons light up on the controller; a slider waiting to learn makes the rest blink"><input type="checkbox" id="midi-lights"> Light up the Launch Control XL</label>
+            <span class="spacer"></span>
+            <button id="midi-sysex" class="btn small" title="Without this the lights follow only the template on screen. The browser asks to let Patchwerk control MIDI devices">Light every template</button>
+          </div>
+          <div class="midi-row"><span id="midi-count"></span><span class="spacer"></span><button id="midi-forget" class="btn small" title="Forget every MIDI mapping in this patch">Forget all</button></div>
+        </div>
+      </aside>
     </section>
 
     <aside class="right">
@@ -112,7 +134,9 @@
       <div class="sources">
         <button id="live-btn" class="btn live-btn" title="Follow what Soundwerk or AI-DJ is playing instead of the track">◉ Live</button>
         <button id="input-btn" class="btn live-btn" title="Listen to a mic, a line in or a USB audio interface instead of the track">🎙 Input</button>
-        <select id="input-device" class="select input-device hidden" title="Which input to listen to"></select>
+        <select id="input-device" class="select input-device" title="What to listen to: an input, the sound of a tab or the screen, or only a MIDI clock"></select>
+        <select id="input-channels" class="select input-device input-channels hidden" title="Which channels of the interface to listen to"></select>
+        <input id="input-gain" class="input-gain hidden" type="range" min="-12" max="30" step="1" value="0">
       </div>
       <canvas id="overview" class="overview" title="Click or drag to seek"></canvas>
 
