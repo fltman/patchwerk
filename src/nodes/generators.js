@@ -5,8 +5,8 @@
 
 // Colour ramps for "field" generators. All but Rainbow run black → brightest,
 // so low values stay deep black.
-const PALETTES = ['Neon', 'Acid', 'Fire', 'Ice', 'Sunset', 'Rainbow', 'Mono'];
-const PALETTE_GLSL = `
+export const PALETTES = ['Neon', 'Acid', 'Fire', 'Ice', 'Sunset', 'Rainbow', 'Mono', 'C64', 'Amiga'];
+export const PALETTE_GLSL = `
 vec3 ramp5(float t, vec3 c0, vec3 c1, vec3 c2, vec3 c3, vec3 c4) {
   t = clamp(t, 0.0, 1.0) * 4.0;
   vec3 c = mix(c0, c1, clamp(t, 0.0, 1.0));
@@ -14,7 +14,8 @@ vec3 ramp5(float t, vec3 c0, vec3 c1, vec3 c2, vec3 c3, vec3 c4) {
   c = mix(c, c3, clamp(t - 2.0, 0.0, 1.0));
   return mix(c, c4, clamp(t - 3.0, 0.0, 1.0));
 }
-// 0 Neon, 1 Acid, 2 Fire, 3 Ice, 4 Sunset, 5 Rainbow (hue wheel), 6 Mono
+// 0 Neon, 1 Acid, 2 Fire, 3 Ice, 4 Sunset, 5 Rainbow (hue wheel), 6 Mono, 7 C64 (its blues),
+// 8 Amiga (a copper list: purple, red, orange, yellow, white)
 vec3 palette(float t, int k) {
   if (k == 0) return ramp5(t, vec3(0.0), vec3(0.18, 0.04, 0.42), vec3(0.97, 0.15, 0.52), vec3(0.30, 0.79, 0.94), vec3(1.0));
   if (k == 1) return ramp5(t, vec3(0.0), vec3(0.03, 0.18, 0.0), vec3(0.22, 1.0, 0.08), vec3(0.92, 1.0, 0.0), vec3(1.0));
@@ -22,6 +23,8 @@ vec3 palette(float t, int k) {
   if (k == 3) return ramp5(t, vec3(0.0), vec3(0.0, 0.08, 0.36), vec3(0.0, 0.38, 1.0), vec3(0.0, 0.9, 1.0), vec3(1.0));
   if (k == 4) return ramp5(t, vec3(0.0), vec3(0.24, 0.04, 0.42), vec3(1.0, 0.17, 0.43), vec3(1.0, 0.62, 0.0), vec3(1.0, 0.93, 0.53));
   if (k == 5) return hsv2rgb(vec3(fract(t), 0.9, 1.0));
+  if (k == 7) return ramp5(t, vec3(0.0), vec3(0.21, 0.16, 0.47), vec3(0.42, 0.37, 0.71), vec3(0.44, 0.64, 0.70), vec3(1.0));
+  if (k == 8) return ramp5(t, vec3(0.08, 0.0, 0.2), vec3(0.55, 0.0, 0.45), vec3(0.95, 0.1, 0.1), vec3(1.0, 0.75, 0.0), vec3(1.0, 1.0, 0.85));
   return vec3(clamp(t, 0.0, 1.0));
 }
 // triangle wave 0 → 1 → 0 (period 2): cycles a ramp without seams
@@ -143,9 +146,15 @@ vec4 render(vec2 uv) {
       { name: 'shift', label: 'Shift', min: 0, max: 2, default: 0 },
       { name: 'contrast', label: 'Contrast', min: 0.3, max: 4, default: 1.3 },
       { name: 'palette', label: 'Palette', type: 'select', options: PALETTES, default: 0 },
+      { name: 'cycle', label: 'Cycle', min: -2, max: 2, default: 0, integrate: true },
+      { name: 'colors', label: 'Colours', min: 0, max: 64, default: 0, step: 1 },
+      { name: 'pixels', label: 'Pixels', min: 1, max: 32, default: 1, step: 1 },
     ],
+    // cycle, colours and pixels make it an Amiga plasma: the palette turning round under a still
+    // picture, a few hard colours (0 = smooth), and chunky pixels
     glsl: PALETTE_GLSL + `
 vec4 render(vec2 uv) {
+  if (p_pixels > 1.0) uv = (floor(uv * u_res / p_pixels) + 0.5) * p_pixels / u_res;
   vec2 p = centered(uv) * p_scale;
   float t = p_speed_t;
   p += p_warp * vec2(sin(p.y * 1.7 + t * 0.9), cos(p.x * 1.3 - t * 0.7));
@@ -154,8 +163,9 @@ vec4 render(vec2 uv) {
   v += sin(0.5 * (p.x + p.y) + t * 1.3);
   vec2 c = p + 2.0 * vec2(sin(t * 0.33), cos(t * 0.5));
   v += sin(sqrt(dot(c, c) + 1.0) * 1.5 - t);
-  float f = (v * 0.125 + 0.5) * p_bands + p_shift;
+  float f = (v * 0.125 + 0.5) * p_bands + p_shift + p_cycle_t;
   float k = pow(tri(f), p_contrast);
+  if (p_colors >= 2.0) k = floor(k * p_colors) / (p_colors - 1.0);
   return vec4(clamp(palette(k, p_palette), 0.0, 1.0), 1.0);
 }`,
   },

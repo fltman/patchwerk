@@ -7,6 +7,9 @@ import special from './special.js';
 import dmx from './dmx.js';
 import midi from './midi.js';
 import particles from './particles.js';
+import type from './type.js';
+import retro from './retro.js';
+import plots from './plots.js';
 import { customDef, DEFAULT_CODE } from './custom.js';
 
 export const CATEGORIES = {
@@ -23,13 +26,13 @@ export const CATEGORIES = {
 };
 
 // fragment-shader nodes the shader check compiles (custom GLSL is checked through its default code)
-export const imageNodes = [...generators, ...effects, ...mix, ...dmx.filter((d) => d.glsl), ...special, customDef(DEFAULT_CODE)];
+export const imageNodes = [...generators, ...type, ...retro, ...effects, ...mix, ...dmx.filter((d) => d.glsl), ...special, customDef(DEFAULT_CODE)];
 
 // particle generators: a simulation and a look instead of one fragment pass
 export const particleNodes = particles;
 
 const glslStub = { type: 'glsl', title: 'GLSL', category: 'custom', description: customDef(DEFAULT_CODE).description, tags: ['code', 'shader', 'custom', 'write'] };
-export const allNodes = [...control, ...midi, ...generators, ...particles, ...effects, ...mix, ...dmx, ...special, glslStub];
+export const allNodes = [...control, ...midi, ...generators, ...type, ...retro, ...particles, ...plots, ...effects, ...mix, ...dmx, ...special, glslStub];
 const byType = new Map(allNodes.map((d) => [d.type, d]));
 
 export function getDef(type) { return byType.get(type); }

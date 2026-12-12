@@ -77,7 +77,7 @@ export class Renderer {
   reconcile() {
     const g = this.graph;
     for (const [id, st] of this.nodeState) {
-      if (!g.nodes.has(id)) { this.freeTargets(st); this.particles.free(st); st.tap?.dispose(); this.nodeState.delete(id); }
+      if (!g.nodes.has(id)) { this.freeTargets(st); this.particles.free(st); st.tap?.dispose(); for (const t of [st.canvasTex, st.dataTex]) if (t) this.gl.deleteTexture(t); this.nodeState.delete(id); }
     }
     for (const map of [this.cpuState, this.values, this.effective, this.errors]) {
       for (const id of [...map.keys()]) if (!g.nodes.has(id)) map.delete(id);
@@ -225,15 +225,18 @@ export class Renderer {
     return spectrum;
   }
 
-  // Text-style nodes draw onto a 2D canvas whenever their non-patchable params change.
+  // Text-style nodes draw onto a 2D canvas whenever their non-patchable params change. The canvas is
+  // the output's size unless `canvas.size(w, h, p)` says otherwise (a glyph atlas), and whatever
+  // `draw` returns (where it put the glyphs) is kept in st.canvasInfo for `data`.
   canvasTex(def, st, p) {
     const gl = this.gl;
-    const key = JSON.stringify([this.w, this.h, ...def.canvas.keys.map((k) => p[k])]);
+    const [cw, ch] = def.canvas.size?.(this.w, this.h, p) ?? [this.w, this.h];
+    const key = JSON.stringify([this.w, this.h, cw, ch, ...def.canvas.keys.map((k) => p[k])]);
     if (st.canvasKey !== key) {
       st.canvas ??= document.createElement('canvas');
-      st.canvas.width = this.w;
-      st.canvas.height = this.h;
-      def.canvas.draw(st.canvas.getContext('2d'), this.w, this.h, p);
+      st.canvas.width = cw;
+      st.canvas.height = ch;
+      st.canvasInfo = def.canvas.draw(st.canvas.getContext('2d'), cw, ch, p) ?? null;
       st.canvasTex ??= gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, st.canvasTex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -383,6 +386,30 @@ export class Renderer {
     else if (v < 0.2) t.armed = true;
   }
 
+  // A node's own numbers for its shader, from `data(p, st, f, canvasInfo)`: { array (RGBA floats), count,
+  // keep }. It becomes t_data, one row of RGBA32F texels for texelFetch, and u_count. It is uploaded
+  // every frame, unless it is the same array as last time and `keep` says it hasn't changed.
+  bindData(prog, def, p, st, f, unit) {
+    const gl = this.gl;
+    let d = null;
+    try { d = def.data(p, st, { ...f, aspect: this.w / this.h, beat: f.reader ? f.reader.beatPosition(f.time) : f.time * 2, bpm: f.reader?.analysis.bpm ?? 120 }, st.canvasInfo); } catch (e) { console.error(e); }
+    const array = d?.array?.length ? d.array : (st.emptyData ??= new Float32Array(4));
+    gl.activeTexture(gl.TEXTURE0 + unit); // its own unit: binding it on the last one would knock that texture off
+    if (!st.dataTex) {
+      st.dataTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, st.dataTex);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    }
+    if (st.dataArray !== array || !d?.keep) {
+      gl.bindTexture(gl.TEXTURE_2D, st.dataTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, array.length / 4, 1, 0, gl.RGBA, gl.FLOAT, array);
+      st.dataArray = array;
+    }
+    const u = prog.uniforms.get('u_count');
+    if (u) gl.uniform1i(u, d?.count ?? 0);
+    return this.bindTex(prog, 't_data', st.dataTex, unit);
+  }
+
   bindTex(prog, name, tex, unit) {
     const gl = this.gl;
     const u = prog.uniforms.get(name);
@@ -419,6 +446,7 @@ export class Renderer {
       unit = this.bindTex(prog, `t_${input.name}`, tex, unit);
     }
     for (const s of def.samplers ?? []) unit = this.bindTex(prog, `t_${s}`, this.canvasTex(def, st, p), unit);
+    if (def.data) unit = this.bindData(prog, def, p, st, f, unit);
     for (const q of def.params ?? []) {
       if (q.type === 'text') continue;
       const u = U.get(`p_${q.name}`);

@@ -191,14 +191,372 @@ const SHOWREEL = [
   },
 ];
 
+// ── The oldschool demo ──────────────────────────────────────────────────────
+// Sixteen scenes of the demoscene modules (Scroller, Text FX, Raster Bars, Interference, Twister
+// and Plasma in its Amiga clothes), built like the showreel above: 'T' is the Track, 'P' the
+// scene's four-bar ramp.
+const OLDSCHOOL = [
+  {
+    title: 'Copper scroller',
+    nodes: [
+      ['raster-bars', { count: 9, palette: 8, back: 0.35, amp: 0.3 }, { amp: 0.12 }],
+      ['scroller', { mode: 2, colors: 3, mirror: 0.7, y: 0.25, size: 0.15 }],
+      ['blend', { mode: 0 }],
+      ['crt', { curve: 0.15, scan: 0.35 }],
+    ],
+    links: [['T', 'bass', 0, 'amp'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top'], [2, 'out', 3, 'src']],
+    pins: [[1, 'text'], [1, 'mode'], [0, 'palette']],
+  },
+  {
+    title: 'Moiré rings',
+    nodes: [
+      ['interference', { density: 36, travel: 0.45 }, { density: 0.12 }],
+      ['text-fx', { text: 'MOIRÉ', effect: 2, amount: 0.7, size: 1.3, color: '#ff2bd6', color2: '#00e5ff', glow: 0.2 }],
+      ['blend', { mode: 5 }],
+    ],
+    links: [['T', 'bass', 0, 'density'], ['T', 'kick', 1, 'hit'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    pins: [[0, 'mode'], [0, 'density'], [1, 'text']],
+  },
+  {
+    title: 'Amiga plasma',
+    nodes: [
+      ['plasma', { palette: 8, colors: 14, pixels: 6, cycle: 0.4, speed: 0.3, scale: 3 }],
+      ['scroller', { mode: 3, colors: 2, look: 1, shadow: 0.9, y: -0.45, size: 0.13, amp: 0.08, freq: 0.7,
+        text: 'AN AMIGA PLASMA: FOURTEEN COLOURS, CHUNKY PIXELS AND THE PALETTE TURNING ROUND ... ' }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    pins: [[0, 'palette'], [0, 'pixels'], [1, 'text']],
+  },
+  {
+    title: 'Twister',
+    nodes: [
+      ['starfield', { speed: 0.3, density: 0.6 }],
+      ['twister', { palette: 8, twist: 1.4, width: 0.17 }, { twist: 0.25 }],
+      ['merge', { mode: 0 }],
+    ],
+    links: [['T', 'bass', 1, 'twist'], [0, 'out', 2, 'a'], [1, 'out', 2, 'b']],
+    pins: [[1, 'palette'], [1, 'twist'], [1, 'stripes']],
+  },
+  {
+    title: 'Typewriter',
+    nodes: [
+      ['raster-bars', { dir: 1, palette: 7, count: 5, back: 0.6, amp: 0.4, thick: 0.08 }],
+      ['text-fx', { text: 'HELLO\nDANCEFLOOR', effect: 3, progress: 0, font: 1, color: '#c8f4ff', color2: '#7869c4', glow: 0.5 }, { progress: 1 }],
+      ['blend', { mode: 0 }],
+      ['crt', { curve: 0.2, scan: 0.5 }],
+    ],
+    links: [['P', 'out', 1, 'progress'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top'], [2, 'out', 3, 'src']],
+    pins: [[1, 'text'], [1, 'font'], [0, 'palette']],
+  },
+  {
+    title: 'Decode',
+    nodes: [
+      ['interference', { mode: 1, combine: 1, sharp: 0.3, density: 22, color: '#0f3a44', color2: '#000000' }],
+      ['text-fx', { text: 'PATCHWERK', effect: 4, progress: 0, look: 2, color: '#7dffb0', color2: '#00e5ff', glow: 0.8 }, { progress: 1 }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [['P', 'out', 1, 'progress'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    pins: [[1, 'text'], [1, 'look'], [0, 'mode']],
+  },
+  {
+    title: 'Bounce over the grid',
+    nodes: [
+      ['grid-floor', { horizon: 0.42, speed: 0.8 }],
+      ['sun', { size: 0.16, y: 0.2 }],
+      ['text-fx', { text: 'OLDSCHOOL', effect: 1, amount: 0.9, y: 0.28, size: 0.85, color: '#ffd166', color2: '#ff2bd6' }],
+      ['merge', { mode: 2 }],
+    ],
+    links: [['T', 'kick', 2, 'hit'], [0, 'out', 3, 'a'], [1, 'out', 3, 'b'], [2, 'out', 3, 'c']],
+    pins: [[2, 'text'], [2, 'effect'], [0, 'color']],
+  },
+  {
+    title: 'Two scrollers',
+    nodes: [
+      ['raster-bars', { count: 3, palette: 5, back: 0.6, thick: 0.12, amp: 0.2 }],
+      ['scroller', { mode: 5, colors: 1, look: 1, y: 0.25, size: 0.2, amp: 0.12, color: '#ff2bd6', color2: '#00e5ff', shadow: 0.8,
+        text: 'STRETCH ... AND STRETCH ... THE LETTERS GROW ON A SINE OF THEIR OWN ... ' }],
+      ['scroller', { mode: 0, colors: 0, font: 1, y: -0.82, size: 0.07, speed: 9, shadow: 0, glow: 0, color: '#ffffff',
+        text: 'AND DOWN HERE THE SMALL ONE, WITH THE CREDITS NOBODY READS ... CODE BY PATCHWERK ... MUSIC BY WHATEVER IS PLAYING ... ' }],
+      ['blend', { mode: 0 }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [[0, 'out', 3, 'base'], [1, 'out', 3, 'top'], [3, 'out', 4, 'base'], [2, 'out', 4, 'top']],
+    pins: [[1, 'text'], [2, 'text'], [1, 'mode']],
+  },
+  {
+    title: 'Kaleido moiré',
+    nodes: [
+      ['interference', { mode: 2, sources: 1, density: 60, travel: 0.5 }],
+      ['kaleidoscope', { segments: 6, spin: 0.05 }, { zoom: 0.1 }],
+      ['gradient-map', { preset: 1, cycle: 0.2 }],
+    ],
+    links: [[0, 'out', 1, 'src'], ['T', 'bass', 1, 'zoom'], [1, 'out', 2, 'src']],
+    pins: [[0, 'mode'], [1, 'segments'], [2, 'preset']],
+  },
+  {
+    title: 'Flip',
+    nodes: [
+      ['starfield', { speed: 0.6, streak: 0.4 }],
+      ['text-fx', { text: 'AMIGA', effect: 11, font: 2, size: 1.5, color: '#e8eeff', color2: '#3a86ff', glow: 0.5 }],
+      ['merge', { mode: 2 }],
+    ],
+    links: [['T', 'kick', 1, 'hit'], [0, 'out', 2, 'a'], [1, 'out', 2, 'b']],
+    pins: [[1, 'text'], [1, 'effect'], [1, 'font']],
+  },
+  {
+    title: 'C64',
+    nodes: [
+      ['plasma', { palette: 7, colors: 8, pixels: 8, cycle: -0.3, speed: 0.25, warp: 1 }],
+      ['text-fx', { text: 'READY.', effect: 9, look: 1, font: 1, amount: 0.4, size: 1.2, color: '#a5a5ff', color2: '#ffffff', glow: 0 }],
+      ['blend', { mode: 0 }],
+      ['crt', { curve: 0.3, scan: 0.6 }],
+    ],
+    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top'], [2, 'out', 3, 'src']],
+    pins: [[1, 'text'], [0, 'palette'], [0, 'pixels']],
+  },
+  {
+    title: 'Wobbly logo',
+    nodes: [
+      ['raster-bars', { count: 12, amp: 0.45, thick: 0.03, palette: 0, back: 0 }],
+      ['text-fx', { text: 'PATCHWERK', effect: 10, amount: 0.25, look: 1, size: 0.85, color: '#ffffff', color2: '#ffd166' }],
+      ['wave-warp', { amount: 0.03, freq: 6, mode: 0 }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [['T', 'kick', 1, 'hit'], [1, 'out', 2, 'src'], [0, 'out', 3, 'base'], [2, 'out', 3, 'top']],
+    pins: [[1, 'text'], [2, 'amount'], [0, 'count']],
+  },
+  {
+    title: 'Greetings drop in',
+    nodes: [
+      ['raster-bars', { palette: 2, count: 8, back: 0.5 }],
+      ['text-fx', { text: 'GREETINGS', effect: 6, progress: 0, stagger: 0.7, size: 1.2, color: '#ffffff', color2: '#ffd166' }, { progress: 1 }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [['P', 'out', 1, 'progress'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    pins: [[1, 'text'], [1, 'effect'], [0, 'palette']],
+  },
+  {
+    title: 'Squares XOR',
+    nodes: [
+      ['interference', { mode: 3, sources: 1, density: 30, color: '#00e5ff', color2: '#140022' }, { density: 0.1 }],
+      ['strobe', { mode: 1, amount: 0 }, { amount: 0.5 }],
+      ['crt', { curve: 0.1, scan: 0.3 }],
+    ],
+    links: [['T', 'bass', 0, 'density'], [0, 'out', 1, 'src'], ['T', 'kick', 1, 'amount'], [1, 'out', 2, 'src']],
+    pins: [[0, 'mode'], [0, 'color'], [0, 'sources']],
+  },
+  {
+    title: 'Credits',
+    nodes: [
+      ['gradient', { mode: 1, colorA: '#1b0b3a', colorB: '#000000' }],
+      ['text-fx', { text: 'CODE  ART  MUSIC', effect: 12, progress: 0, stagger: 0.8, size: 0.9, color: '#ffffff', color2: '#00e5ff' }, { progress: 1 }],
+      ['scroller', { mode: 1, colors: 2, y: -0.6, size: 0.1, amp: 0.04, shadow: 0.5, text: 'THANK YOU FOR WATCHING ... SEE YOU AT THE NEXT PARTY ... ' }],
+      ['merge', { mode: 2 }],
+    ],
+    links: [['P', 'out', 1, 'progress'], [0, 'out', 3, 'a'], [1, 'out', 3, 'b'], [2, 'out', 3, 'c']],
+    pins: [[1, 'text'], [2, 'text'], [1, 'effect']],
+  },
+  {
+    title: 'Everything at once',
+    nodes: [
+      ['plasma', { palette: 8, colors: 10, pixels: 8, cycle: 0.5, speed: 0.4 }],
+      ['raster-bars', { count: 6, back: 0, palette: 5, thick: 0.04 }, { amp: 0.1 }],
+      ['twister', { palette: 3, width: 0.12, x: -0.6 }],
+      ['scroller', { mode: 2, colors: 3, mirror: 0.6, y: 0.2, size: 0.14 }],
+      ['blend', { mode: 0 }],
+      ['blend', { mode: 0 }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [['T', 'bass', 1, 'amp'], [0, 'out', 4, 'base'], [1, 'out', 4, 'top'], [4, 'out', 5, 'base'], [2, 'out', 5, 'top'], [5, 'out', 6, 'base'], [3, 'out', 6, 'top']],
+    pins: [[3, 'text'], [0, 'palette'], [3, 'mode']],
+  },
+];
+
+
+// The second half: sprites, dots and Kefrens bars. Sprites is the DYSP and the shadebobs, Plotter
+// the dot sphere, tunnel, flag and vector balls, and the rotozoomer is a Checker turned by Transform.
+const OLDSCHOOL_2 = [
+  {
+    title: 'Sprite DYSP',
+    nodes: [
+      ['raster-bars', { count: 4, palette: 7, back: 0.7, amp: 0.4, thick: 0.03, shine: 0.3 }],
+      ['sprites', { path: 0, count: 48, palette: 5, spread: 0.18 }, { width: 0.15 }],
+      ['scroller', { mode: 1, colors: 3, y: -0.82, size: 0.08, amp: 0.03, shadow: 0.6,
+        text: 'FORTY-EIGHT SPRITES ON A DYSP ... EACH ONE ITS OWN Y ... ' }],
+      ['blend', { mode: 0 }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [['T', 'bass', 1, 'width'], [0, 'out', 3, 'base'], [1, 'out', 3, 'top'], [3, 'out', 4, 'base'], [2, 'out', 4, 'top']],
+    pins: [[1, 'path'], [1, 'count'], [2, 'text']],
+  },
+  {
+    title: 'Shadebobs',
+    nodes: [
+      ['sprites', { path: 1, count: 10, style: 0, trail: 0.96, palette: 2, fx: 3, fy: 2, size: 1.8, bright: 0.5, spread: 0.6, speed: 0.4 }],
+      ['posterize', { levels: 8, mode: 0 }],
+    ],
+    links: [[0, 'out', 1, 'src']],
+    pins: [[0, 'palette'], [0, 'trail'], [0, 'fx']],
+  },
+  {
+    title: 'Dot sphere',
+    nodes: [
+      ['plotter', { shape: 0, dots: 1600, pulse: 0.7, palette: 6 }],
+      ['scroller', { mode: 0, colors: 2, y: -0.78, size: 0.1, shadow: 0.5, text: 'SIXTEEN HUNDRED DOTS AND NOT ONE POLYGON ... ' }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    pins: [[0, 'shape'], [0, 'dots'], [1, 'text']],
+  },
+  {
+    title: 'Dot morph',
+    nodes: [
+      ['plotter', { shape: 1, shape2: 2, dots: 2400, colorby: 2, palette: 8, size: 1.5, radius: 0.5 }, { morph: 1 }],
+    ],
+    links: [['P', 'out', 0, 'morph']],
+    pins: [[0, 'shape'], [0, 'shape2'], [0, 'palette']],
+  },
+  {
+    title: 'Kefrens',
+    nodes: [
+      ['kefrens', { palette: 8, top: 0.32 }],
+      ['text-fx', { text: 'KEFRENS BARS', effect: 0, amount: 0.6, y: 0.78, size: 0.7, look: 1, color: '#ffffff', color2: '#ffd166' }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    pins: [[0, 'palette'], [0, 'freq'], [1, 'text']],
+  },
+  {
+    title: 'Dot tunnel',
+    nodes: [
+      ['plotter', { shape: 6, dots: 3200, palette: 0, flow: 1.2, rz: 0.3, trail: 0.4 }],
+      ['text-fx', { text: 'WARP', effect: 2, amount: 0.8, size: 1.4, color: '#ffffff', color2: '#00e5ff', glow: 0.6 }],
+      ['merge', { mode: 2 }],
+    ],
+    links: [['T', 'kick', 1, 'hit'], [0, 'out', 2, 'a'], [1, 'out', 2, 'b']],
+    pins: [[0, 'flow'], [0, 'palette'], [1, 'text']],
+  },
+  {
+    title: 'Dot flag',
+    nodes: [
+      ['plotter', { shape: 5, dots: 2400, colorby: 1, palette: 8, size: 1.4, shade: 0.5, bright: 1.6, radius: 0.45 }],
+      ['crt', { curve: 0.2, scan: 0.5 }],
+    ],
+    links: [[0, 'out', 1, 'src']],
+    pins: [[0, 'palette'], [0, 'flow'], [0, 'dots']],
+  },
+  {
+    title: 'Vector balls',
+    nodes: [
+      ['starfield', { speed: 0.15, density: 0.3, streak: 0 }],
+      ['plotter', { shape: 3, dots: 64, style: 1, size: 9, colorby: 2, palette: 5, radius: 0.75 }, { radius: 0.15 }],
+      ['merge', { mode: 2 }],
+    ],
+    links: [['T', 'kick', 1, 'radius'], [0, 'out', 2, 'a'], [1, 'out', 2, 'b']],
+    pins: [[1, 'shape'], [1, 'dots'], [1, 'palette']],
+  },
+  {
+    title: 'Rotozoomer',
+    nodes: [
+      ['checker', { scale: 6, colorA: '#ffd166', colorB: '#3a0ca3' }],
+      ['lfo', { rate: 0.125, sync: 1 }],
+      ['transform', { zoom: 0.6, spin: 0.25, edge: 2 }, { zoom: 0.25 }],
+      ['text-fx', { text: 'ROTOZOOM', effect: 9, amount: 0.5, size: 1.1, look: 1, color: '#ffffff', color2: '#ff2bd6' }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [[0, 'out', 2, 'src'], [1, 'out', 2, 'zoom'], ['T', 'kick', 3, 'hit'], [2, 'out', 4, 'base'], [3, 'out', 4, 'top']],
+    pins: [[0, 'scale'], [2, 'spin'], [3, 'text']],
+  },
+  {
+    title: 'Ball wave',
+    nodes: [
+      ['kefrens', { palette: 3, colors: 0.5, top: 0.55, amp: 0.5, width: 0.05 }],
+      ['sprites', { path: 3, count: 36, palette: 8, fx: 3, fy: 2, height: 0.35, depth: 0.5 }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    pins: [[1, 'path'], [1, 'count'], [1, 'palette']],
+  },
+  {
+    title: 'Knot',
+    nodes: [
+      ['gradient', { mode: 1, colorA: '#2a0845', colorB: '#000000' }],
+      ['plotter', { shape: 7, dots: 3600, style: 1, size: 1.6, colorby: 2, palette: 4, radius: 0.36, rx: 0.12, ry: 0.2, rz: 0.15 }],
+      ['merge', { mode: 2 }],
+    ],
+    links: [[0, 'out', 2, 'a'], [1, 'out', 2, 'b']],
+    pins: [[1, 'shape'], [1, 'palette'], [1, 'style']],
+  },
+  {
+    title: 'Bouncing balls',
+    nodes: [
+      ['grid-floor', { horizon: 0.42, speed: 0.6 }],
+      ['sun', { size: 0.14, y: 0.22 }],
+      ['sprites', { path: 4, count: 24, palette: 0, fx: 1.5, fy: 3, spread: 0.3, height: 0.8 }],
+      ['merge', { mode: 2 }],
+    ],
+    links: [[0, 'out', 3, 'a'], [1, 'out', 3, 'b'], [2, 'out', 3, 'c']],
+    pins: [[2, 'count'], [2, 'fy'], [2, 'palette']],
+  },
+  {
+    title: 'Sprite spiral',
+    nodes: [
+      ['sprites', { path: 5, count: 120, style: 0, trail: 0.6, palette: 3, size: 0.8 }],
+      ['kaleidoscope', { segments: 6, spin: 0.05 }],
+    ],
+    links: [[0, 'out', 1, 'src']],
+    pins: [[0, 'count'], [0, 'palette'], [1, 'segments']],
+  },
+  {
+    title: 'Kefrens scroller',
+    nodes: [
+      ['kefrens', { palette: 5, colors: 3, freq: 4, freq2: 9, top: 0.1 }],
+      ['scroller', { mode: 2, colors: 3, y: 0.0, size: 0.16, shadow: 0.9, mirror: 0,
+        text: 'BARS BEHIND, LETTERS IN FRONT, THE WAY IT ALWAYS WAS ... ' }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    pins: [[0, 'palette'], [1, 'text'], [1, 'mode']],
+  },
+  {
+    title: 'Starball',
+    nodes: [
+      ['raster-bars', { count: 6, palette: 3, back: 0.15, amp: 0.45, thick: 0.02, shine: 0.3 }],
+      ['plotter', { shape: 0, dots: 500, style: 1, size: 2.6, colorby: 2, palette: 5, shade: 0.4, pulse: 0.9, radius: 0.38 }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    pins: [[1, 'dots'], [1, 'palette'], [1, 'pulse']],
+  },
+  {
+    title: 'Finale',
+    nodes: [
+      ['kefrens', { palette: 8, top: 0.45, amp: 0.9 }],
+      ['plotter', { shape: 0, shape2: 7, dots: 1800, colorby: 2, palette: 5, radius: 0.3 }, { morph: 1 }],
+      ['sprites', { path: 2, count: 20, palette: 2, width: 0.9, height: 0.85 }],
+      ['scroller', { mode: 3, colors: 2, y: 0.8, size: 0.11, amp: 0.06, text: 'THAT WAS THE OLDSCHOOL DEMO ... PRESS PLAY AGAIN ... ' }],
+      ['blend', { mode: 0 }],
+      ['blend', { mode: 0 }],
+      ['blend', { mode: 0 }],
+    ],
+    links: [['P', 'out', 1, 'morph'], [0, 'out', 4, 'base'], [1, 'out', 4, 'top'], [4, 'out', 5, 'base'], [2, 'out', 5, 'top'], [5, 'out', 6, 'base'], [3, 'out', 6, 'top']],
+    pins: [[3, 'text'], [1, 'shape2'], [0, 'palette']],
+  },
+];
+
 // Lays the scenes out as four banks of four. The Clock's four-bar ramp, through
 // a Gate, gives one pulse as each scene starts (on the bar line); it steps one
 // Sequencer through the scenes of a bank, and a second Gate steps the bank
 // Sequencer each time the first wraps round. When the track loops, the count
 // goes on, so a short track still shows every scene over a few passes.
+//
+// More than sixteen scenes make sets of sixteen (four banks each), and a third Sequencer, stepped
+// each time the bank Sequencer wraps round, picks the set.
 function showreel(scenes) {
   const nodes = [], links = [], groups = [];
-  const bankX = C(1) + 4 * 330;
+  const cols = Math.ceil(scenes.length / 4), sets = Math.ceil(cols / 4);
+  const bankX = C(1) + Math.max(cols, 4) * 330;
   nodes.push(
     N('t', 'track', C(0), 40),
     N('c1', 'clock', C(0), 700),
@@ -218,17 +576,34 @@ function showreel(scenes) {
     links.push([id(sc.nodes.length - 1), 'out', `b${col}`, banks[row]]);
     groups.push({ id: gid, title: sc.title, open: false, exposed: sc.pins.map(([i, param]) => ({ node: id(i), param })) });
   });
-  for (let b = 0; b < 4; b++) {
+  const mid = (s) => (sets === 1 ? 'm' : `m${s}`);
+  for (let b = 0; b < Math.max(cols, 4); b++) {
     nodes.push(N(`b${b}`, 'switch', bankX, 160 + b * 420, { count: 2 }, { index: 1 }));
-    links.push(['c4', 'out', `b${b}`, 'index'], [`b${b}`, 'out', 'm', banks[b]]);
+    links.push(['c4', 'out', `b${b}`, 'index'], [`b${b}`, 'out', mid(Math.floor(b / 4)), banks[b % 4]]);
+  }
+  for (let s = 0; s < sets; s++) {
+    nodes.push(N(mid(s), 'switch', bankX + 300, 700 + s * 1680, { count: 2 }, { index: 1 }));
+    links.push(['c5', 'out', mid(s), 'index']);
+  }
+  let last = 'm', x = bankX + 600;
+  if (sets > 1) {
+    const steps = Object.fromEntries(Array.from({ length: sets }, (_, k) => [`s${k + 1}`, k ? k / 3 + 0.01 : 0]));
+    nodes.push(
+      N('c8', 'gate', C(0), 2080, { level: 0.1 }),
+      N('c7', 'sequencer', C(0), 2240, { clock: 4, steps: sets, ...steps }),
+      N('top', 'switch', x, 700, { count: sets - 2 }, { index: 1 }),
+    );
+    links.push(['c5', 'index', 'c8', 'in'], ['c8', 'inv', 'c7', 'trigger'], ['c7', 'out', 'top', 'index']);
+    for (let s = 0; s < sets; s++) links.push([mid(s), 'out', 'top', banks[s]]);
+    last = 'top';
+    x += 300;
   }
   nodes.push(
-    N('m', 'switch', bankX + 300, 700, { count: 2 }, { index: 1 }),
-    N('f1', 'bloom', bankX + 600, 700, { intensity: 0.5, threshold: 0.5, radius: 0.5 }, { intensity: 0.4 }),
-    N('f2', 'vignette', bankX + 900, 700),
-    N('out', 'output', bankX + 1200, 740),
+    N('f1', 'bloom', x, 700, { intensity: 0.5, threshold: 0.5, radius: 0.5 }, { intensity: 0.4 }),
+    N('f2', 'vignette', x + 300, 700),
+    N('out', 'output', x + 600, 740),
   );
-  links.push(['c5', 'out', 'm', 'index'], ['m', 'out', 'f1', 'src'], ['t', 'energy', 'f1', 'intensity'], ['f1', 'out', 'f2', 'src'], ['f2', 'out', 'out', 'src']);
+  links.push([last, 'out', 'f1', 'src'], ['t', 'energy', 'f1', 'intensity'], ['f1', 'out', 'f2', 'src'], ['f2', 'out', 'out', 'src']);
   return { ...patch(nodes, links), groups };
 }
 
@@ -536,6 +911,7 @@ export const PRESETS = [
     },
   },
   { name: 'Grand showreel', patch: showreel(SHOWREEL) },
+  { name: 'Oldschool demo', patch: showreel([...OLDSCHOOL, ...OLDSCHOOL_2]) },
   {
     // beads that become a new shape every bar and ripple with the bass
     name: 'Bead morph',

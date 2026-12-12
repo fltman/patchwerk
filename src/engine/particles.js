@@ -72,7 +72,7 @@ void main() {
   float f = 2.0 * CAM_Z * p_zoom;
   gl_Position = vec4(p.x / u_aspect * f / z, p.y * f / z, clamp(z / 12.0, 0.0, 1.0) * 2.0 - 1.0, 1.0);
   float px = lk.a * p_size * (u_res.y / 1080.0) * (CAM_Z / z);
-  gl_PointSize = clamp(px, 1.0, 64.0);
+  gl_PointSize = clamp(px, 1.0, 128.0);
   // below a pixel, dim instead of shrinking so tiny particles don't shimmer
   v_col = max(lk.rgb, 0.0) * p_bright * clamp(px, 0.0, 1.0);
 }`;

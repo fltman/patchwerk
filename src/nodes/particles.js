@@ -2,8 +2,8 @@
 // as glowing sprites, lit beads or flat dots. See "Particle nodes" in CONTRACT.md.
 import { DENSITY_OPTIONS } from '../engine/particles.js';
 
-// The view every particle node has: how many, how they look, and the camera.
-const view = ({ density = 2, style = 0, size = 1, bright = 1, trail = 0, spin = 0, tilt = 0, zoom = 1 } = {}) => [
+// The view every particle node has (Sprites and Plotter use it too): how many, how they look, and the camera.
+export const viewParams = ({ density = 2, style = 0, size = 1, bright = 1, trail = 0, spin = 0, tilt = 0, zoom = 1 } = {}) => [
   { name: 'density', label: 'Particles', type: 'select', options: DENSITY_OPTIONS, default: density, fixed: true },
   { name: 'style', label: 'Look', type: 'select', options: ['Glow', 'Bead', 'Dot'], default: style },
   { name: 'size', label: 'Size', min: 0.1, max: 4, default: size },
@@ -28,7 +28,7 @@ export default [
       { name: 'speed', label: 'Wander', min: -2, max: 2, default: 0.35, integrate: true },
       { name: 'colorA', label: 'Slow', type: 'color', default: '#ff2a6d' },
       { name: 'colorB', label: 'Fast', type: 'color', default: '#7df9ff' },
-      ...view({ trail: 0.6, bright: 0.8 }),
+      ...viewParams({ trail: 0.6, bright: 0.8 }),
     ],
     particles: {
       sim: `
@@ -90,7 +90,7 @@ vec4 look(vec4 pos, vec4 vel, float id) {
       { name: 'life', label: 'Life', min: 0.5, max: 10, default: 4 },
       { name: 'colorA', label: 'Born', type: 'color', default: '#ffe066' },
       { name: 'colorB', label: 'Dying', type: 'color', default: '#ff2a6d' },
-      ...view({ trail: 0.75, bright: 0.7, size: 0.8 }),
+      ...viewParams({ trail: 0.75, bright: 0.7, size: 0.8 }),
     ],
     particles: {
       sim: `
@@ -139,7 +139,7 @@ vec4 look(vec4 pos, vec4 vel, float id) {
       { name: 'force', label: 'Force', min: 0, max: 3, default: 1 },
       { name: 'snap', label: 'Rebuild', min: 1, max: 20, default: 7 },
       { name: 'relief', label: 'Relief', min: 0, max: 1, default: 0.3 },
-      ...view({ style: 2, size: 1 }),
+      ...viewParams({ style: 2, size: 1 }),
     ],
     particles: {
       sim: `
@@ -232,7 +232,7 @@ vec4 look(vec4 pos, vec4 vel, float id) {
       { name: 'wobble', label: 'Wobble', min: 0, max: 2, default: 0.3, integrate: true },
       { name: 'colorA', label: 'Rest', type: 'color', default: '#e8e8f0' },
       { name: 'colorB', label: 'Moved', type: 'color', default: '#ff1f3d' },
-      ...view({ style: 1, spin: 0.15, tilt: 0.35 }),
+      ...viewParams({ style: 1, spin: 0.15, tilt: 0.35 }),
     ],
     particles: {
       sim: `
@@ -342,7 +342,7 @@ vec4 look(vec4 pos, vec4 vel, float id) {
       { name: 'core', label: 'Core', min: 0, max: 1, default: 0.6 },
       { name: 'colorA', label: 'Core', type: 'color', default: '#ffd9a0' },
       { name: 'colorB', label: 'Arms', type: 'color', default: '#5a7dff' },
-      ...view({ tilt: 1.0, bright: 0.8 }),
+      ...viewParams({ tilt: 1.0, bright: 0.8 }),
     ],
     particles: {
       sim: `
@@ -389,7 +389,7 @@ vec4 look(vec4 pos, vec4 vel, float id) {
       { name: 'life', label: 'Life', min: 0.5, max: 4, default: 1.8 },
       { name: 'colorA', label: 'Hot', type: 'color', default: '#fff3b0' },
       { name: 'colorB', label: 'Cool', type: 'color', default: '#ff2a6d' },
-      ...view({ trail: 0.55, density: 1, bright: 1.2 }),
+      ...viewParams({ trail: 0.55, density: 1, bright: 1.2 }),
     ],
     particles: {
       sim: `

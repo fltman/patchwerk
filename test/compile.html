@@ -130,7 +130,33 @@ function setUniforms(prog, def, variant, unit = 0, phase = 1.234) {
   bind('u_spectrum', specTex); bind('u_spectrogram', sgTex); bind('u_wave', wavTex);
   for (const i of def.inputs ?? []) bind('t_' + i.name, imgTex);
   if (def.feedback) bind('t_prev', imgTex);
-  for (const s of def.samplers ?? []) bind('t_' + s, imgTex);
+  // a node with its own canvas (a glyph atlas) and its own data (letters) gets the real ones
+  const params = Object.fromEntries((def.params ?? []).map((p) => [p.name, p.default]));
+  let info = null;
+  for (const s of def.samplers ?? []) {
+    if (!def.canvas) { bind('t_' + s, imgTex); continue; }
+    const [cw, ch] = def.canvas.size?.(W, H, params) ?? [W, H];
+    const cv = document.createElement('canvas');
+    cv.width = cw; cv.height = ch;
+    info = def.canvas.draw(cv.getContext('2d'), cw, ch, params) ?? null;
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    bind('t_' + s, t);
+  }
+  if (def.data) {
+    const st = { phases: { speed: 1.234 }, triggers: { hit: { count: 3, since: 0.2 } } };
+    const d = def.data(params, st, { time: 1.234, dt: 1 / 60, wallDt: 1 / 60, aspect: W / H, beat: 2.3, bpm: 128 }, info);
+    const arr = d?.array?.length ? d.array : new Float32Array(4);
+    const t = tex(arr.length / 4, 1, gl.RGBA32F, gl.RGBA, gl.FLOAT, arr, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    bind('t_data', t);
+    gl.uniform1i(loc('u_count'), d?.count ?? 0);
+  }
   for (const p of def.params ?? []) {
     if (p.type === 'text') continue;
     if (p.type === 'select') gl.uniform1i(loc('p_' + p.name), p.default);

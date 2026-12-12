@@ -16,6 +16,7 @@ export function uniformDecls(def, body = def.glsl ?? '') {
     for (const input of def.inputs ?? []) decl.push(`uniform sampler2D t_${input.name};`);
     for (const s of def.samplers ?? []) decl.push(`uniform sampler2D t_${s};`);
     if (def.feedback) decl.push('uniform sampler2D t_prev;');
+    if (def.data) decl.push('uniform highp sampler2D t_data;', 'uniform int u_count;'); // see renderer.bindData
   }
   for (const p of def.params ?? []) {
     if (p.type === 'text') continue;

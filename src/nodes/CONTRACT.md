@@ -118,6 +118,22 @@ compile in the background (`KHR_parallel_shader_compile`) from the moment a
 node is in the patch; until its program is ready a node is skipped, so a big
 shader never freezes the picture.
 
+## Drawing on a canvas, and numbers of your own
+
+Text and the moving-letter nodes (`text.js` in special.js, `type.js`) draw with the 2D canvas API:
+
+* `samplers: ['canvas']` and `canvas: { keys, draw(ctx2d, w, h, p), size?(w, h, p) }`. `draw` runs
+  again whenever a param named in `keys` changes (or the output's size), and becomes `t_canvas`
+  (mipmapped). The canvas is the output's size unless `size` says otherwise: a glyph atlas has its
+  own. Whatever `draw` returns (where it put the glyphs) is kept and handed to `data`.
+* `data(p, st, f, canvasInfo)` runs every frame and returns `{ array, count, keep }`: RGBA floats
+  that become `t_data`, one row of RGBA32F texels (read them with `texelFetch`), and `u_count`.
+  `f` has the frame's `time`, `dt`, `wallDt`, `aspect`, `beat` and `bpm`; `st.phases` and
+  `st.triggers` hold the integrated and trigger params. Return `keep: true` with the same array
+  when nothing changed, and nothing is uploaded. Text FX puts three texels per letter there (a box
+  to skip it by, where it is, what it shows) and loops over them; Scroller puts one per character.
+* `glyphs.js` has the shared atlas (`atlasCanvas`) and its GLSL (`glyphA`, `glyphGlow`, `glyphLod`).
+
 ## Particle nodes (`src/nodes/particles.js`, engine in `src/engine/particles.js`)
 
 A generator with `particles: { sim, look }` instead of `glsl`. Each particle is one
@@ -147,6 +163,10 @@ spans y −0.5..0.5 like `centered()`. Every particle node ends its params with 
 view (`view()` in particles.js): `density` (the count), `style` (Glow is additive, Bead a
 lit depth-tested sphere, Dot a flat disc), `size`, `bright`, `trail`, `spin`, `tilt`, `zoom`.
 The picture is premultiplied and transparent where there are no particles.
+
+A node may leave `density` out of its view (Sprites and Plotter in `plots.js` do): it then gets
+4k particles and hides the ones past its own count by returning size 0 from `look`. Nothing has to
+be simulated, either: `simulate` can put every particle where a path says it is this frame.
 
 ## Groups and plugins
 

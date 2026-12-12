@@ -74,6 +74,26 @@ Chrome/Edge/Arc recommended.
   127.0.0.1 only). Override the model with `PATCHWERK_MODEL`.
 - **◉ DJ:** let a decision model perform the patch live, on the beat. The assistant
   builds the rig first; see [Live DJ](#live-dj).
+- **Moving letters:** **Text FX** moves a title letter by letter: Wave, Bounce, Pop, Typewriter,
+  Scramble, Shake, Drop in, Assemble, Burst, Rock, Spread, Flip and Zoom in. Patch a kick into *Hit*
+  and Bounce, Pop, Burst, Flip and Spread go off on it, one letter after the next (with nothing in
+  *Hit* they follow the beat). Typewriter, Scramble, Drop in, Assemble and Zoom in reveal the text as
+  *Progress* goes from 0 to 1: patch the Clock's bar ramp into it. *Look* draws any font as an 8 or 16
+  pixel chunky font, and *Color 2* runs across the letters.
+- **The oldschool demo:** **Scroller** is the demoscene scroller, with the letters on one sine
+  (*Sine*), each letter on its own (*DYCP*), bent along the screen (*DYSP*), bouncing or stretching;
+  in copper, rainbow or chrome letters, with a drop shadow and a mirror underneath. **Raster Bars**
+  swing copper bars with the ones behind darker, **Interference** lays rings, lines, spokes or squares
+  from moving centres over each other for moiré (hard, as XOR, or soft), and **Twister** turns a lit
+  square column down the screen. **Plasma** becomes an Amiga plasma with *Cycle* (the palette
+  turning round), *Colours* (a few hard ones) and *Pixels*, and the palettes now include C64 and
+  Amiga. **Kefrens Bars** draws one bar a raster line over the last without clearing, for the
+  curtain of columns. **Sprites** runs a chain of balls along sine paths (DYSP, Lissajous, circle,
+  wave, bounce, spiral), each a step behind the last; with *Trails* and the Glow look they are
+  shadebobs. **Plotter** is the dot plotter: a cloud of up to 4096 dots as a sphere, torus, cube,
+  lattice, spiral, waving flag, a tunnel flying at you or a knot, turning in 3D, shaded by depth and
+  morphing from one shape to another on *Morph*; as lit beads with few dots, vector balls. The
+  example **Oldschool demo** shows them all in 32 scenes of four bars.
 - **Particles:** Swarm, Flow Field, Dissolve, Morph, Galaxy and Bursts simulate up to
   262,000 particles on the GPU and draw them as glowing sprites, lit beads or flat dots,
   with trails and a camera (spin, tilt, zoom). Dissolve rebuilds any picture out of
@@ -120,7 +140,8 @@ pinch / ⌘-scroll zooms.
 | **Audio** | Track (14 outputs: level, five bands, kick, snare, hat, beat, downbeat, beat/bar phase, energy) · Band (any frequency range) · Clock (1/16 … 4-bar ramps) |
 | **MIDI** | MIDI CC (a knob, fader, pitch bend or pressure) · MIDI Notes (gate, velocity, pitch, hit) |
 | **Control** | Number · LFO (free or beat-synced) · Wander · Sequencer · Random (S&H) · Envelope · Smooth · Math · Map Range · Gate |
-| **Generators** | Solid · Noise · Gradient · Plasma · Voronoi · Stripes · Checker · Truchet · Polygon · Rings · Tunnel · Metaballs · 3D Shape · Lasers · Starfield · Sparks · Sun · Grid Floor · Scanner · Spectrum · Scope · Spectrogram · Ridges · Julia · Aurora · Lightning · Text |
+| **Generators** | Solid · Noise · Gradient · Plasma (also as an Amiga plasma) · Voronoi · Stripes · Checker · Truchet · Polygon · Rings · Tunnel · Metaballs · 3D Shape · Lasers · Starfield · Sparks · Sun · Grid Floor · Scanner · Spectrum · Scope · Spectrogram · Ridges · Julia · Aurora · Lightning · Text |
+| **Text and oldschool** | Text FX (13 letter-by-letter effects) · Scroller (straight, sine, DYCP, DYSP, bounce, stretch) · Raster Bars · Kefrens Bars · Interference (moiré) · Twister · Sprites (DYSP, shadebobs) · Plotter (dot clouds, vector balls) |
 | **Particles** | Swarm · Flow Field · Dissolve · Morph · Galaxy · Bursts |
 | **Effects** | Transform · Feedback · Flow · Datamosh · Kaleidoscope · Mirror · Tile · Polar · Wave Warp · Swirl · Lens · Displace · Blur · Bloom · Zoom Blur · RGB Split · Color Adjust · Gradient Map · Posterize · Invert · Threshold · Pixelate · Halftone · Edges · Glitch · CRT · VHS · Grain · Vignette · Strobe · Slices · Pixel Sort |
 | **Mix** | Blend · Crossfade · Mask · Key · Switch · Merge · Video Wall |
