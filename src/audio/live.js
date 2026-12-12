@@ -352,12 +352,17 @@ export class LiveInput extends EventTarget {
       const m = JSON.parse(e.data);
       if ('source' in m) this.setAvailable(m.source);
       if ('arc' in m) { this.analysis.setArc(m.arc, m.origin); this.dispatchEvent(new Event('change')); }
+      if (m.control) this.dispatchEvent(new CustomEvent('control', { detail: m.control }));
     };
+    this.ws = ws;
     ws.onclose = () => {
       this.setAvailable(false);
       setTimeout(() => this.connect(), 2000);
     };
   }
+
+  // the answer to a control message, back to whoever sent it
+  reply(r) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ reply: r })); }
 
   setAvailable(on) {
     if (on === this.available) return;

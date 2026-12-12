@@ -536,4 +536,34 @@ if (!CAPTURE) {
 const last_ = CAPTURE ? null : await loadTrack().catch(() => null);
 if (last_) await useTrack(last_.name, async () => last_.data, false);
 else if (!CAPTURE) await loadDemo();
+// the broadcast director steers the picture through /api/live?role=control (live-dj-patchwerk-demo)
+live.addEventListener('control', async (e) => {
+  const c = e.detail, reply = (r) => live.reply({ id: c.id, ...r });
+  const texts = () => [...graph.nodes.values()].filter((n) => n.type === 'text');
+  try {
+    if (c.op === 'status') return reply({ ok: true, presets: PRESETS.map((p) => p.name), texts: texts().map((n) => n.params.text), following: transport.live === live.analysis, busy: chat.busy });
+    if (c.op === 'text') {
+      const list = texts();
+      list.forEach((n) => graph.setParam(n.id, 'text', String(c.value ?? '').slice(0, 200)));
+      if (list.length) graph.commit();
+      return reply({ ok: list.length > 0, changed: list.length, ...(list.length ? {} : { error: 'the patch has no Text node' }) });
+    }
+    if (c.op === 'preset') {
+      const p = PRESETS.find((x) => x.name.toLowerCase() === String(c.name).toLowerCase());
+      if (!p) return reply({ ok: false, error: `no preset "${c.name}"`, presets: PRESETS.map((x) => x.name) });
+      loadPatch(structuredClone(p.patch));
+      toast(`Loaded “${p.name}” (from the stream)`);
+      return reply({ ok: true });
+    }
+    if (c.op === 'ask') {
+      if (chat.busy) return reply({ ok: false, error: 'the patch assistant is busy with the last wish' });
+      const before = chat.items.length;
+      await chat.send(`[From the live stream's director: a wish for the picture, from the audience. Change the look in that direction in one go. Keep the live input and the DJ rig working; do not ask questions back.]\n\n${String(c.text ?? '').slice(0, 500)}`);
+      const said = chat.items.slice(before).filter((i) => i.kind === 'assistant' || i.kind === 'error');
+      const err = said.find((i) => i.kind === 'error');
+      return reply({ ok: !err, said: said.filter((i) => i.kind === 'assistant').map((i) => i.text).join('\n').slice(0, 600), ...(err ? { error: err.text } : {}) });
+    }
+    reply({ ok: false, error: `unknown op "${c.op}"` });
+  } catch (err) { reply({ ok: false, error: err.message }); }
+});
 if (!CAPTURE) live.connect();   // after the track, which would otherwise knock the page off it
