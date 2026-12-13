@@ -77,7 +77,6 @@ export class Editor extends EventTarget {
     const g = 24 * zoom;
     this.root.style.backgroundSize = `${g}px ${g}px, ${g}px ${g}px, ${g * 5}px ${g * 5}px, ${g * 5}px ${g * 5}px`;
     this.root.style.backgroundPosition = `${x}px ${y}px`;
-    this.root.classList.toggle('zoomed-out', zoom < 0.55);
   }
 
   toWorld(clientX, clientY) {
@@ -724,8 +723,9 @@ export class Editor extends EventTarget {
     });
   }
 
+  // The previews to draw, however far out you are: you asked for them, so the boxes don't sit empty.
+  // Zoomed far out they are small on screen, so they are drawn smaller (see main.js).
   thumbTargets(visible) {
-    if (this.view.zoom < 0.35) return [];
     return visible.filter((id) => this.previewing(id)).map((id) => {
       const v = this.views.get(id);
       const canvas = v?.hidden ? this.groups.thumbFor(id) : v?.thumb;

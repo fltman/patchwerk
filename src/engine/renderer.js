@@ -253,7 +253,7 @@ export class Renderer {
 
   /**
    * f: { time, dt (track seconds advanced, 0 when paused), wallDt, playing,
-   *      reader, mono, sampleRate, visible: Set<nodeId>, thumbs: [{id, canvas}] | null }
+   *      reader, mono, sampleRate, visible: Set<nodeId>, thumbs: [{id, canvas}] | null, thumbSize (px, 256) }
    */
   frame(f) {
     const frame = f;
@@ -364,7 +364,7 @@ export class Renderer {
     }
 
     f = frame;
-    if (f.thumbs?.length) this.drawThumbnails(f.thumbs);
+    if (f.thumbs?.length) this.drawThumbnails(f.thumbs, f.thumbSize);
 
     // ── output ──
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -495,9 +495,9 @@ export class Renderer {
   // Tiles each node's texture into the (not yet presented) canvas, copies the
   // tile area into a CPU-side atlas in ONE readback, then slices it into the
   // little 2D canvases on the nodes.
-  drawThumbnails(list) {
+  drawThumbnails(list, size = 256) {
     const gl = this.gl;
-    const tw = Math.min(256, Math.floor(this.w / 4));
+    const tw = Math.min(size, Math.floor(this.w / 4));
     const th = Math.round((tw * this.h) / this.w);
     const cols = Math.floor(this.w / tw), rows = Math.floor(this.h / th);
     const per = cols * rows;

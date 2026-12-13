@@ -480,11 +480,13 @@ function step(now, time, playing, wallDt, everyThumb = false) {
   const visible = tab === 'graph' ? editor.visibleNodes() : [];
   const visibleImage = visible.filter((id) => isImage(graph.def(graph.nodes.get(id))));
   let thumbs = null;
-  if (everyThumb || now - lastThumbs > 60) { thumbs = editor.thumbTargets(visibleImage); lastThumbs = now; }
+  // zoomed far out the previews are small, and there tend to be many: smaller tiles, a little less often
+  const far = editor.view.zoom < 0.35;
+  if (everyThumb || now - lastThumbs > (far ? 150 : 60)) { thumbs = editor.thumbTargets(visibleImage); lastThumbs = now; }
   renderer.frame({
     time, dt: playing ? wallDt : 0, wallDt, playing,
     reader: transport.reader, mono: transport.mono, sampleRate: transport.buffer?.sampleRate ?? 44100,
-    visible: visibleImage.filter((id) => editor.previewing(id)), thumbs,
+    visible: visibleImage.filter((id) => editor.previewing(id)), thumbs, thumbSize: far ? 128 : 256,
   });
   dmx.frame();
   midi.frame();
