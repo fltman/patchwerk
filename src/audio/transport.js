@@ -1,4 +1,5 @@
-// Plays the track and owns "now". Visual time = what you hear, minus output latency.
+// Plays the track and owns "now". Visual time = what you hear, minus output latency, plus the
+// Sync setting: what the browser can't know, the projector's lag or the PA's, set by eye and ear.
 import { createReader } from './features.js';
 
 export class Transport extends EventTarget {
@@ -20,6 +21,7 @@ export class Transport extends EventTarget {
     this.loop = true;
     this.live = null;   // a live source standing in for the track
     this.file = null;   // the track, while it does
+    this.sync = 0;      // seconds the picture runs ahead of the sound; below 0 it runs behind
   }
 
   get duration() { return this.buffer?.duration ?? 0; }
@@ -32,6 +34,20 @@ export class Transport extends EventTarget {
     const d = this.duration;
     if (this.loop && d) t = ((t % d) + d) % d;
     return Math.max(0, Math.min(t, d));
+  }
+
+  // The moment the picture shows: now, moved by Sync. A track's analysis is all there, so the picture
+  // can run ahead of it or behind; a live source's beat grid runs on ahead too, but its hits and
+  // levels are only known once heard, so ahead of them it shows the last ones. A paused track shows
+  // the frame under the playhead, as it is.
+  get visualTime() {
+    const t = this.time;
+    if (!this.sync || (!this.playing && !this.live)) return t;
+    if (this.live) return t + this.sync;
+    const d = this.duration;
+    let v = t + this.sync;
+    if (this.loop && d) v = ((v % d) + d) % d;
+    return Math.max(0, Math.min(v, d));
   }
 
   // Decode, mix to mono, analyse in a worker. onProgress(0..1).

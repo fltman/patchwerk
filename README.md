@@ -39,6 +39,13 @@ Chrome/Edge/Arc recommended.
   BPM on the one. Bands, drums, scopes and the DJ work as they do with a track. The sound isn't played
   back, because a mic near the speakers would howl, but ● REC records it with the picture. The browser
   asks once for permission to use the microphone.
+- **Sync.** The slider under the picture moves the picture against the sound, from −500 to +500 ms.
+  Turn it up when the picture comes late (a projector, a TV, a capture card or Syphon/NDI further
+  on), down when the sound does (a big PA, Bluetooth speakers). The browser's own output latency is
+  taken care of already; this is for what it can't know. With a track everything moves, both ways.
+  With a live source the beat grid moves both ways too, but a kick can't be shown before it is
+  heard, so turned up the hits stay where they are. Arrow keys step 1 ms; double-click for 0. It is
+  kept between visits.
 - **MIDI controllers.** Press **🎛 MIDI**, then **right-click any slider or dropdown** and move a
   knob, a fader or a pad on a Launch Control XL, an APC, a keyboard or anything else that speaks MIDI.
   From then on that control moves it, across the slider's whole range. A pad holds a slider at its

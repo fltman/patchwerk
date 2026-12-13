@@ -127,7 +127,7 @@ export class DJ extends EventTarget {
   tick() {
     const { reader, playing } = this.transport;
     if (!reader) return;
-    const time = this.transport.time;
+    const time = this.transport.visualTime;
     const pos = reader.beatPosition(time);
     this.stepGlides(pos);
     const live = reader.analysis.live;
@@ -280,7 +280,7 @@ export class DJ extends EventTarget {
   // Plays a move now. bars: how long it takes, in bars.
   fire(group, move, { by = 'dj', bars = move.glide, odds } = {}) {
     const { reader, playing } = this.transport;
-    const time = this.transport.time;
+    const time = this.transport.visualTime;
     const pos = reader ? reader.beatPosition(time) : 0;
     const beats = playing && reader ? bars * 4 : 0;
     for (const op of move.ops) {

@@ -17,6 +17,7 @@ const sections = [
 function fakeTransport() {
   const t = {
     time: 0,
+    get visualTime() { return this.time; }, // no Sync here: the picture is what you hear
     playing: true,
     play() { this.playing = true; },
     reader: {
@@ -192,6 +193,7 @@ function liveSetup(groups, answer) {
   const beat = BAR / 4;
   const transport = {
     time: 0,
+    get visualTime() { return this.time; },
     playing: true,
     play() {},
     reader: {

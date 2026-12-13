@@ -154,6 +154,10 @@
             <option value="3840x1920">3840 × 1920 · 360°</option>
           </select>
         </label>
+        <label class="field sync" title="Sync the picture to the sound you hear. Plus: the picture comes earlier, for a projector, screen or video chain that lags. Minus: the picture comes later, for a big PA or Bluetooth speakers. Arrow keys move it 1 ms; double-click or click the number for 0">Sync
+          <input id="sync" type="range" min="-500" max="500" step="1" value="0">
+          <output id="sync-value" class="sync-value">0 ms</output>
+        </label>
         <label class="check" title="Every node shows a live preview. Off: only the nodes whose ◉ is on"><input type="checkbox" id="thumbs"> All previews</label>
         <span id="outputs" class="outputs hidden"></span>
         <span class="outputs"><label class="check" title="Watch the picture around you in a Meta Quest or another WebXR headset"><input type="checkbox" id="quest-on"> Quest</label></span>

@@ -402,6 +402,21 @@ function setResolution(value) {
 $('resolution').value = localStorage.getItem('patchwerk.res') || '1280x720';
 setResolution($('resolution').value);
 $('resolution').onchange = (e) => setResolution(e.target.value);
+
+// Sync: moves the picture against the sound, in ms. Plus when the picture is late (a projector, a
+// screen, Syphon or NDI further on), minus when the sound is (a big PA, Bluetooth speakers).
+const SYNC_KEY = 'patchwerk.sync';
+function setSync(ms) {
+  ms = Math.max(-500, Math.min(500, Math.round(Number(ms) || 0)));
+  transport.sync = ms / 1000;
+  $('sync').value = ms;
+  $('sync-value').value = `${ms > 0 ? '+' : ''}${ms} ms`;
+  try { localStorage.setItem(SYNC_KEY, String(ms)); } catch { /* private mode */ }
+}
+$('sync').oninput = (e) => setSync(e.target.value);
+$('sync').ondblclick = () => setSync(0);
+$('sync-value').onclick = () => setSync(0);
+setSync((() => { try { return localStorage.getItem(SYNC_KEY); } catch { return 0; } })());
 // previews are off until a node's ◉ asks for one; this box shows them all (and is remembered)
 const PREVIEW_KEY = 'patchwerk.previews.all';
 const setPreviewAll = (on) => { editor.previewAll = on; $('thumbs').checked = on; editor.syncPreviews(); };
@@ -489,7 +504,7 @@ function step(now, time, playing, wallDt, everyThumb = false) {
 function frame(now) {
   const wallDt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  step(now, transport.time, transport.playing, wallDt);
+  step(now, transport.visualTime, transport.playing, wallDt);
 }
 function loop(now) {
   if (!document.hidden) frame(now);
