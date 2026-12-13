@@ -303,9 +303,11 @@ export class Renderer {
       const def = g.def(node);
       if (!isImage(def)) continue;
       if (!live.has(id)) {
-        // not drawn this frame: remember the time it missed, so it catches up when it is
+        // not drawn this frame: remember the time it missed, so it catches up when it is. Always this
+        // frame's own time (`frame`), never `f`, which may carry the last node's catching up: added
+        // up over every hidden node and every frame, that grew a hidden scene's phases by millions.
         const st = this.nodeState.get(id);
-        if (st) { st.owedDt = (st.owedDt ?? 0) + f.dt; st.owedWall = (st.owedWall ?? 0) + f.wallDt; }
+        if (st) { st.owedDt = (st.owedDt ?? 0) + frame.dt; st.owedWall = (st.owedWall ?? 0) + frame.wallDt; }
         continue;
       }
       const p = this.resolveParams(node, def);
@@ -314,7 +316,7 @@ export class Renderer {
       if (prog.error) { this.errors.set(id, prog.errors); continue; }
       const st = this.stateFor(id);
       if (prog.pending) { // still compiling: this node waits, the rest of the picture goes on
-        st.owedDt = (st.owedDt ?? 0) + f.dt; st.owedWall = (st.owedWall ?? 0) + f.wallDt;
+        st.owedDt = (st.owedDt ?? 0) + frame.dt; st.owedWall = (st.owedWall ?? 0) + frame.wallDt;
         continue;
       }
       if (parts && !(this.floatOk && this.particles.ensure(st, SIDES[p.density | 0] ?? 256))) {
@@ -324,7 +326,7 @@ export class Renderer {
       this.errors.delete(id);
       st.drawn = this.frameCount;
       if (st.owedDt || st.owedWall) {
-        f = { ...f, dt: f.dt + (st.owedDt ?? 0), wallDt: Math.min(1, f.wallDt + (st.owedWall ?? 0)) };
+        f = { ...frame, dt: frame.dt + (st.owedDt ?? 0), wallDt: Math.min(1, frame.wallDt + (st.owedWall ?? 0)) };
         st.owedDt = st.owedWall = 0;
       } else f = frame;
       const twin = def.feedback || parts; // two pictures: last frame and this one

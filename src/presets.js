@@ -220,12 +220,12 @@ const OLDSCHOOL = [
   {
     title: 'Amiga plasma',
     nodes: [
-      ['plasma', { palette: 8, colors: 14, pixels: 6, cycle: 0.4, speed: 0.3, scale: 3 }],
+      ['plasma', { palette: 8, colors: 14, pixels: 6, cycle: 0.4, speed: 0.3, scale: 3 }, { shift: 0.15 }],
       ['scroller', { mode: 3, colors: 2, look: 1, shadow: 0.9, y: -0.45, size: 0.13, amp: 0.08, freq: 0.7,
         text: 'AN AMIGA PLASMA: FOURTEEN COLOURS, CHUNKY PIXELS AND THE PALETTE TURNING ROUND ... ' }],
       ['blend', { mode: 0 }],
     ],
-    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    links: [['T', 'bass', 0, 'shift'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
     pins: [[0, 'palette'], [0, 'pixels'], [1, 'text']],
   },
   {
@@ -273,7 +273,7 @@ const OLDSCHOOL = [
   {
     title: 'Two scrollers',
     nodes: [
-      ['raster-bars', { count: 3, palette: 5, back: 0.6, thick: 0.12, amp: 0.2 }],
+      ['raster-bars', { count: 3, palette: 5, back: 0.6, thick: 0.12, amp: 0.2 }, { amp: 0.3 }],
       ['scroller', { mode: 5, colors: 1, look: 1, y: 0.25, size: 0.2, amp: 0.12, color: '#ff2bd6', color2: '#00e5ff', shadow: 0.8,
         text: 'STRETCH ... AND STRETCH ... THE LETTERS GROW ON A SINE OF THEIR OWN ... ' }],
       ['scroller', { mode: 0, colors: 0, font: 1, y: -0.82, size: 0.07, speed: 9, shadow: 0, glow: 0, color: '#ffffff',
@@ -281,7 +281,7 @@ const OLDSCHOOL = [
       ['blend', { mode: 0 }],
       ['blend', { mode: 0 }],
     ],
-    links: [[0, 'out', 3, 'base'], [1, 'out', 3, 'top'], [3, 'out', 4, 'base'], [2, 'out', 4, 'top']],
+    links: [['T', 'bass', 0, 'amp'], [0, 'out', 3, 'base'], [1, 'out', 3, 'top'], [3, 'out', 4, 'base'], [2, 'out', 4, 'top']],
     pins: [[1, 'text'], [2, 'text'], [1, 'mode']],
   },
   {
@@ -307,12 +307,12 @@ const OLDSCHOOL = [
   {
     title: 'C64',
     nodes: [
-      ['plasma', { palette: 7, colors: 8, pixels: 8, cycle: -0.3, speed: 0.25, warp: 1 }],
+      ['plasma', { palette: 7, colors: 8, pixels: 8, cycle: -0.3, speed: 0.25, warp: 1 }, { warp: 0.25 }],
       ['text-fx', { text: 'READY.', effect: 9, look: 1, font: 1, amount: 0.4, size: 1.2, color: '#a5a5ff', color2: '#ffffff', glow: 0 }],
       ['blend', { mode: 0 }],
       ['crt', { curve: 0.3, scan: 0.6 }],
     ],
-    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top'], [2, 'out', 3, 'src']],
+    links: [['T', 'bass', 0, 'warp'], ['T', 'kick', 1, 'hit'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top'], [2, 'out', 3, 'src']],
     pins: [[1, 'text'], [0, 'palette'], [0, 'pixels']],
   },
   {
@@ -393,20 +393,20 @@ const OLDSCHOOL_2 = [
   {
     title: 'Shadebobs',
     nodes: [
-      ['sprites', { path: 1, count: 10, style: 0, trail: 0.96, palette: 2, fx: 3, fy: 2, size: 1.8, bright: 0.5, spread: 0.6, speed: 0.4 }],
+      ['sprites', { path: 1, count: 10, style: 0, trail: 0.96, palette: 2, fx: 3, fy: 2, size: 1.8, bright: 0.5, spread: 0.6, speed: 0.4 }, { size: 0.15 }],
       ['posterize', { levels: 8, mode: 0 }],
     ],
-    links: [[0, 'out', 1, 'src']],
+    links: [['T', 'bass', 0, 'size'], [0, 'out', 1, 'src']],
     pins: [[0, 'palette'], [0, 'trail'], [0, 'fx']],
   },
   {
     title: 'Dot sphere',
     nodes: [
-      ['plotter', { shape: 0, dots: 1600, pulse: 0.7, palette: 6 }],
+      ['plotter', { shape: 0, dots: 1600, pulse: 0.4, palette: 6 }, { radius: 0.08 }],
       ['scroller', { mode: 0, colors: 2, y: -0.78, size: 0.1, shadow: 0.5, text: 'SIXTEEN HUNDRED DOTS AND NOT ONE POLYGON ... ' }],
       ['blend', { mode: 0 }],
     ],
-    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    links: [['T', 'kick', 0, 'radius'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
     pins: [[0, 'shape'], [0, 'dots'], [1, 'text']],
   },
   {
@@ -420,11 +420,11 @@ const OLDSCHOOL_2 = [
   {
     title: 'Kefrens',
     nodes: [
-      ['kefrens', { palette: 8, top: 0.32 }],
-      ['text-fx', { text: 'KEFRENS BARS', effect: 0, amount: 0.6, y: 0.78, size: 0.7, look: 1, color: '#ffffff', color2: '#ffd166' }],
+      ['kefrens', { palette: 8, top: 0.32 }, { amp: 0.2 }],
+      ['text-fx', { text: 'KEFRENS BARS', effect: 0, amount: 0.6, y: 0.78, size: 0.7, look: 1, color: '#ffffff', color2: '#ffd166' }, { amount: 0.4 }],
       ['blend', { mode: 0 }],
     ],
-    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    links: [['T', 'bass', 0, 'amp'], ['T', 'kick', 1, 'amount'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
     pins: [[0, 'palette'], [0, 'freq'], [1, 'text']],
   },
   {
@@ -440,10 +440,10 @@ const OLDSCHOOL_2 = [
   {
     title: 'Dot flag',
     nodes: [
-      ['plotter', { shape: 5, dots: 2400, colorby: 1, palette: 8, size: 1.4, shade: 0.5, bright: 1.6, radius: 0.45 }],
+      ['plotter', { shape: 5, dots: 2400, colorby: 1, palette: 8, size: 1.4, shade: 0.5, bright: 1.6, radius: 0.45 }, { flow: 0.2 }],
       ['crt', { curve: 0.2, scan: 0.5 }],
     ],
-    links: [[0, 'out', 1, 'src']],
+    links: [['T', 'bass', 0, 'flow'], [0, 'out', 1, 'src']],
     pins: [[0, 'palette'], [0, 'flow'], [0, 'dots']],
   },
   {
@@ -471,21 +471,21 @@ const OLDSCHOOL_2 = [
   {
     title: 'Ball wave',
     nodes: [
-      ['kefrens', { palette: 3, colors: 0.5, top: 0.55, amp: 0.5, width: 0.05 }],
-      ['sprites', { path: 3, count: 36, palette: 8, fx: 3, fy: 2, height: 0.35, depth: 0.5 }],
+      ['kefrens', { palette: 3, colors: 0.5, top: 0.55, amp: 0.5, width: 0.05 }, { amp: 0.3 }],
+      ['sprites', { path: 3, count: 36, palette: 8, fx: 3, fy: 2, height: 0.35, depth: 0.5 }, { height: 0.25 }],
       ['blend', { mode: 0 }],
     ],
-    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    links: [['T', 'kick', 0, 'amp'], ['T', 'bass', 1, 'height'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
     pins: [[1, 'path'], [1, 'count'], [1, 'palette']],
   },
   {
     title: 'Knot',
     nodes: [
       ['gradient', { mode: 1, colorA: '#2a0845', colorB: '#000000' }],
-      ['plotter', { shape: 7, dots: 3600, style: 1, size: 1.6, colorby: 2, palette: 4, radius: 0.36, rx: 0.12, ry: 0.2, rz: 0.15 }],
+      ['plotter', { shape: 7, dots: 3600, style: 1, size: 1.6, colorby: 2, palette: 4, radius: 0.36, rx: 0.12, ry: 0.2, rz: 0.15 }, { radius: 0.08 }],
       ['merge', { mode: 2 }],
     ],
-    links: [[0, 'out', 2, 'a'], [1, 'out', 2, 'b']],
+    links: [['T', 'bass', 1, 'radius'], [0, 'out', 2, 'a'], [1, 'out', 2, 'b']],
     pins: [[1, 'shape'], [1, 'palette'], [1, 'style']],
   },
   {
@@ -493,40 +493,40 @@ const OLDSCHOOL_2 = [
     nodes: [
       ['grid-floor', { horizon: 0.42, speed: 0.6 }],
       ['sun', { size: 0.14, y: 0.22 }],
-      ['sprites', { path: 4, count: 24, palette: 0, fx: 1.5, fy: 3, spread: 0.3, height: 0.8 }],
+      ['sprites', { path: 4, count: 24, palette: 0, fx: 1.5, fy: 3, spread: 0.3, height: 0.8 }, { size: 0.1 }],
       ['merge', { mode: 2 }],
     ],
-    links: [[0, 'out', 3, 'a'], [1, 'out', 3, 'b'], [2, 'out', 3, 'c']],
+    links: [['T', 'kick', 2, 'size'], [0, 'out', 3, 'a'], [1, 'out', 3, 'b'], [2, 'out', 3, 'c']],
     pins: [[2, 'count'], [2, 'fy'], [2, 'palette']],
   },
   {
     title: 'Sprite spiral',
     nodes: [
-      ['sprites', { path: 5, count: 120, style: 0, trail: 0.6, palette: 3, size: 0.8 }],
-      ['kaleidoscope', { segments: 6, spin: 0.05 }],
+      ['sprites', { path: 5, count: 120, style: 0, trail: 0.6, palette: 3, size: 0.8 }, { size: 0.12 }],
+      ['kaleidoscope', { segments: 6, spin: 0.05 }, { zoom: 0.08 }],
     ],
-    links: [[0, 'out', 1, 'src']],
+    links: [['T', 'kick', 0, 'size'], ['T', 'bass', 1, 'zoom'], [0, 'out', 1, 'src']],
     pins: [[0, 'count'], [0, 'palette'], [1, 'segments']],
   },
   {
     title: 'Kefrens scroller',
     nodes: [
-      ['kefrens', { palette: 5, colors: 3, freq: 4, freq2: 9, top: 0.1 }],
+      ['kefrens', { palette: 5, colors: 3, freq: 4, freq2: 9, top: 0.1 }, { amp: 0.2 }],
       ['scroller', { mode: 2, colors: 3, y: 0.0, size: 0.16, shadow: 0.9, mirror: 0,
         text: 'BARS BEHIND, LETTERS IN FRONT, THE WAY IT ALWAYS WAS ... ' }],
       ['blend', { mode: 0 }],
     ],
-    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    links: [['T', 'bass', 0, 'amp'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
     pins: [[0, 'palette'], [1, 'text'], [1, 'mode']],
   },
   {
     title: 'Starball',
     nodes: [
-      ['raster-bars', { count: 6, palette: 3, back: 0.15, amp: 0.45, thick: 0.02, shine: 0.3 }],
-      ['plotter', { shape: 0, dots: 500, style: 1, size: 2.6, colorby: 2, palette: 5, shade: 0.4, pulse: 0.9, radius: 0.38 }],
+      ['raster-bars', { count: 6, palette: 3, back: 0.15, amp: 0.45, thick: 0.02, shine: 0.3 }, { amp: 0.2 }],
+      ['plotter', { shape: 0, dots: 500, style: 1, size: 2.6, colorby: 2, palette: 5, shade: 0.4, pulse: 0.5, radius: 0.38 }, { radius: 0.1 }],
       ['blend', { mode: 0 }],
     ],
-    links: [[0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
+    links: [['T', 'bass', 0, 'amp'], ['T', 'kick', 1, 'radius'], [0, 'out', 2, 'base'], [1, 'out', 2, 'top']],
     pins: [[1, 'dots'], [1, 'palette'], [1, 'pulse']],
   },
   {

@@ -98,6 +98,11 @@ test('the Oldschool demo: 32 scenes in two sets, every cable and param real', as
     const def = getDef(n.type);
     for (const k of [...Object.keys(n.params ?? {}), ...Object.keys(n.depth ?? {})]) assert.ok(def.params.some((q) => q.name === k), `${n.id} ${n.type}.${k}`);
   }
+  // every scene listens to the music: at least one cable comes in from outside it
+  for (const grp of p.groups) {
+    const k = grp.id.slice(1);
+    assert.ok(p.links.some((l) => l.to.startsWith(`s${k}n`) && !l.from.startsWith(`s${k}n`)), `${grp.title} has no cable from the music`);
+  }
   // the set switch takes both halves, and the bank sequencer's wrap steps it
   assert.deepEqual(p.links.filter((l) => l.to === 'top').map((l) => l.from).sort(), ['c7', 'm0', 'm1']);
 });
