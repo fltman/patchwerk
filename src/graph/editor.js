@@ -340,20 +340,25 @@ export class Editor extends EventTarget {
       val.textContent = isDepth ? `${v >= 0 ? '+' : ''}${(v * 100).toFixed(0)}%` : fmt(p, v);
     };
     show(get());
-    const set = (v) => {
-      if (p.step) v = Math.round(v / p.step) * p.step;
-      v = Math.min(p.max, Math.max(p.min, v));
+    const put = (v) => {
       if (isDepth) g.setDepth(node.id, p.name, v);
       else g.setParam(node.id, p.name, v);
       show(v);
     };
+    const set = (v) => {
+      if (p.step) v = Math.round(v / p.step) * p.step;
+      put(Math.min(p.max, Math.max(p.min, v)));
+    };
     let drag = null;
+    let first, second; // the value before each of the last two presses: a double-click is two, and each one moves the slider
     s.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target.tagName === 'INPUT') return;
       e.stopPropagation();
       s.setPointerCapture(e.pointerId);
       const r = s.getBoundingClientRect();
-      drag = { x: e.clientX, v: get(), w: r.width, left: r.left, moved: false };
+      first = second;
+      second = get();
+      drag = { x: e.clientX, v: second, w: r.width, left: r.left, moved: false };
       if (!e.shiftKey) set(p.min + ((e.clientX - r.left) / r.width) * (p.max - p.min));
     });
     s.addEventListener('pointermove', (e) => {
@@ -365,13 +370,20 @@ export class Editor extends EventTarget {
     s.addEventListener('pointerup', () => { if (drag) { drag = null; g.commit(); } });
     s.addEventListener('dblclick', (e) => {
       e.stopPropagation();
+      if (e.target.tagName === 'INPUT') return; // already typing: this selects a word
+      const before = first ?? get();
       const input = el('input', 'slider-input');
       input.value = isDepth ? String(get()) : String(+get().toFixed(4));
       s.append(input);
       input.focus();
       input.select();
+      let finished = false; // removing the field blurs it: finish once
       const done = (ok) => {
-        if (ok && input.value.trim() !== '' && Number.isFinite(Number(input.value))) { set(Number(input.value)); g.commit(); }
+        if (finished) return;
+        finished = true;
+        if (!ok) put(before);
+        else if (input.value.trim() !== '' && Number.isFinite(Number(input.value))) set(Number(input.value));
+        g.commit();
         input.remove();
       };
       input.addEventListener('keydown', (k) => { k.stopPropagation(); if (k.key === 'Enter') done(true); if (k.key === 'Escape') done(false); });

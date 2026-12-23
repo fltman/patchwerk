@@ -82,6 +82,20 @@ try {
   const after = await page.evaluate((id) => window.patchwerk.graph.nodes.get(id).params.scale, noiseId);
   check('dragging a slider changes the param', after > before + 5, `${before} → ${after.toFixed(2)}`);
 
+  // 7b. double-click a slider to type a number: Enter applies it, Escape leaves the slider as it was
+  const scale = () => page.evaluate((id) => window.patchwerk.graph.nodes.get(id).params.scale, noiseId);
+  await page.evaluate((id) => { const g = window.patchwerk.graph; g.setParam(id, 'scale', 3); g.commit(); window.patchwerk.editor.refreshNode(id); }, noiseId);
+  const type = async (text, key) => {
+    await page.mouse.dblclick(sl.x + sl.width * 0.6, sl.y + sl.height / 2);
+    await page.keyboard.type(text);
+    await page.keyboard.press(key);
+    return scale();
+  };
+  let typed = await type('1.5', 'Escape');
+  check('Escape in a slider\'s number field leaves the value alone', typed === 3 && await page.locator('.slider-input').count() === 0, `3 → ${typed}`);
+  typed = await type('1.5', 'Enter');
+  check('Enter in a slider\'s number field applies it', typed === 1.5 && await page.locator('.slider-input').count() === 0, `3 → ${typed}`);
+
   // 8. select + delete, then undo
   await page.click(`.node[data-id="${noiseId}"] .node-head .title`);
   await page.keyboard.press('Backspace');
@@ -125,6 +139,18 @@ try {
     return { val: row.val.textContent, depth: row.depth.val.textContent, fill: row.fill.style.width };
   });
   check('values set from code show on the slider and its mod depth', shown.depth === '-40%' && shown.fill.startsWith('49'), JSON.stringify(shown));
+
+  // 11. the Sync slider stays put while it is dragged, whatever its number says and however wide the window is
+  const moved = [];
+  for (const width of [1280, 1366, 1440, 1512, 1600, 1728, 1920]) {
+    await page.setViewportSize({ width, height: 950 });
+    const lefts = await page.evaluate(() => [0, 5, 50, 500, -5, -50, -500].map((ms) => {
+      const i = document.getElementById('sync'); i.value = ms; i.oninput({ target: i });
+      const r = i.getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)}`;
+    }));
+    if (new Set(lefts).size > 1) moved.push(`${width}: ${[...new Set(lefts)].join(' / ')}`);
+  }
+  check('the Sync slider does not move when its number grows', moved.length === 0, moved.join('; '));
 
   if (errors.length) console.log('page errors:\n' + errors.join('\n'));
   check('no page errors', errors.length === 0);
